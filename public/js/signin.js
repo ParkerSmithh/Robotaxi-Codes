@@ -1,7 +1,7 @@
-/* Sign-in page. The button starts Google sign-in on the Worker (RC.startSignIn
-   creates the one-time verifier for this tab), and the page shows any error the
-   Worker sent back in the fragment (#rc_error=...). It also says so when
-   sign-in isn't configured on the server yet. */
+/* Sign-in page (Worker copy only; the Pages copy forwards here). The button
+   starts Google sign-in, which ends with an HttpOnly session cookie and a
+   return to ?returnTo (default: the dashboard). The page shows any error the
+   Worker sent back (?error=...), and says so when sign-in isn't configured. */
 (() => {
   'use strict';
   const { $, api, url } = window.RC;
@@ -22,9 +22,13 @@
   function init() {
     const params = new URLSearchParams(location.search);
     const link = $('signinGoogle');
-    const back = ok(params.get('returnTo')) ? params.get('returnTo') : '/';
+    const back = ok(params.get('returnTo')) ? params.get('returnTo') : '/dashboard';
     const err = (location.hash.match(/(?:^#|&)rc_error=([a-z_]{1,40})/) || [])[1] || params.get('error');
-    if (err) { showError(err); history.replaceState(null, '', location.pathname + location.search); }
+    if (err) {
+      showError(err);
+      params.delete('error');
+      history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : ''));
+    }
     link.addEventListener('click', e => { e.preventDefault(); if (link.getAttribute('aria-disabled') !== 'true') RC.startSignIn(back); });
     api('/api/auth/session').then(r => {
       if (r.ok && r.json.signed_in) { location.replace(url(back)); return; }

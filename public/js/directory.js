@@ -109,7 +109,11 @@
     state.loading = false;
     if (reset) cards.innerHTML = '';
     if (!r.ok) {
-      if (reset) { $('refEmpty').innerHTML = '<h3>Couldn\'t load referrals</h3><p>Check your connection and try again.</p>'; $('refEmpty').classList.remove('hidden'); }
+      if (reset) {
+        $('refEmpty').innerHTML = '<h3>Couldn\'t load referrals</h3><p>Check your connection and try again.</p><div class="ref-actions" style="justify-content:center"><button type="button" class="ref-btn ref-btn-ghost ref-btn-sm" id="refRetry">Try again</button></div>';
+        $('refEmpty').classList.remove('hidden');
+        $('refRetry').addEventListener('click', () => loadPage(true));
+      } else toast(errorText(r.json), 'error');
       $('refMore').classList.add('hidden');
       return;
     }
@@ -142,6 +146,15 @@
       $('refNotice').innerHTML = '<p class="ref-notice"><strong>That referral is no longer available.</strong> It was paused, removed or no longer matches the official link format. Pick another below.</p>';
       return;
     }
+    // Arrived to report a listing (from the Pages copy or after signing in).
+    const reportId = params.get('report');
+    if (reportId && /^[0-9a-f-]{36}$/.test(reportId) && RC.ACCOUNT_HOST) {
+      params.delete('report');
+      history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : ''));
+      state.signedIn = !!(await RC.session()).signed_in;
+      openReport(reportId);
+      return;
+    }
     const id = params.get('r');
     if (!id || !/^[0-9a-f-]{36}$/.test(id)) return;
     const r = await api('/api/referrals/' + id);
@@ -151,7 +164,10 @@
 
   // ---- Reporting (signed in) ----
   async function openReport(id) {
-    if (!state.signedIn) { location.href = RC.signInHref(); return; }
+    // Reporting needs an account, which lives on the Worker copy of the site.
+    const back = '/referrals?report=' + encodeURIComponent(id);
+    if (!RC.ACCOUNT_HOST) { location.href = RC.accountUrl(back); return; }
+    if (!state.signedIn) { location.href = RC.signInHref(back); return; }
     state.reporting = id;
     $('refReportForm').reset();
     $('refReportError').classList.add('hidden');

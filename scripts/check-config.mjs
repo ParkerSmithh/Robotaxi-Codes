@@ -44,7 +44,9 @@ check('no other bindings (R2, DO, queues, services, AI, rate limiters…)', othe
 check('no route or custom domain other than our own', !(cfg.routes || []).some(r => FORBIDDEN.some(f => f.test(JSON.stringify(r)))), cfg.routes);
 check('only the expected vars', Object.keys(cfg.vars || {}).sort().join() === [...EXPECT.vars].sort().join(), Object.keys(cfg.vars || {}));
 check('no secret values in vars', !Object.keys(cfg.vars || {}).some(k => EXPECT.secrets.includes(k)));
-check('backend only: no static assets on the Worker (pages are on GitHub Pages)', !cfg.assets);
+check('static assets: the Worker copy of the site, binding ASSETS', cfg.assets?.directory === './dist-worker' && cfg.assets?.binding === 'ASSETS', cfg.assets);
+check('only API, OAuth and /go run the Worker first', JSON.stringify(cfg.assets?.run_worker_first) === JSON.stringify(['/api/*', '/oauth/*', '/go/*']), cfg.assets?.run_worker_first);
+check('deploy builds the Worker copy of the site', cfg.build?.command === 'node scripts/build.mjs --target worker', cfg.build);
 for (const [k, v] of Object.entries(EXPECT.values)) check(`${k} = ${v}`, cfg.vars?.[k] === v, cfg.vars?.[k]);
 check('request (invocation) logs are off, so OAuth query strings and headers are never logged', cfg.observability?.enabled === true && cfg.observability?.logs?.invocation_logs === false, cfg.observability);
 check('CORS allowlist has no wildcard', !String(cfg.vars?.ALLOWED_ORIGINS).includes('*'));

@@ -1,49 +1,45 @@
-// Google Sign-In and sessions for SPLIT HOSTING: the pages are on GitHub Pages
-// (https://parkersmithh.github.io/RobotaxiCodes/) and this Worker is on
-// workers.dev. github.io and workers.dev are separate sites (both are on the
-// Public Suffix List), so a cookie set by the Worker would be a THIRD-PARTY
-// cookie on the pages, and Safari, Firefox and (increasingly) Chrome block
-// those. The session therefore never relies on a cross-site cookie:
+// Google Sign-In and sessions.
 //
-//  1. The page creates a random one-time `verifier`, keeps it in sessionStorage
-//     and opens  GET /oauth/google/start?returnTo=/x&challenge=SHA256(verifier).
-//  2. The Worker stores {challenge, returnTo, PKCE verifier} in KV under a random
-//     state, binds the state to a short-lived first-party cookie on the
-//     Worker's own site (a top-level visit, so SameSite=Lax works), and sends
-//     the browser to Google (authorization code + PKCE S256).
-//  3. Google returns to GET /oauth/google/callback on the Worker. The Worker
-//     checks the state (single use, same browser), exchanges the code, requires
-//     a verified email, and creates a ONE-TIME handoff code (KV, 2 minutes).
-//  4. The Worker redirects to the frontend with the handoff code in the URL
-//     FRAGMENT (#rc_auth=…): fragments are never sent to GitHub's servers or
-//     in Referer headers, and the page strips it from the address bar at once.
-//  5. The page POSTs {code, verifier} to /api/auth/exchange. The Worker checks
-//     SHA256(verifier) == challenge, deletes the code, and returns a session
-//     token. A stolen handoff code is useless without the verifier, which never
-//     left the page that started the sign-in, so a login can't be completed in
-//     (or forced onto) another browser.
-//  6. The page stores the token and sends it as "Authorization: Bearer …".
-//     KV keeps only its SHA-256. Sign-out deletes it server-side.
+// Hosting (see http.js): every signed-in page is served by this Worker
+// (https://robotaxi-codes.contactjoeclos.workers.dev), on the same origin as
+// the API. The session is therefore a first-party cookie that page scripts
+// can't read:
 //
-// Scopes: openid email profile. No Google API is called after sign-in.
+//   __Host-rc_session   HttpOnly, Secure, SameSite=Lax, Path=/, 14 days
+//
+// The workers.dev hostname belongs to this Worker alone (workers.dev is on the
+// Public Suffix List), so no other site or project can read or set it. The
+// public GitHub Pages copy of the site never holds a session.
+//
+// Flow:
+//  1. GET /oauth/google/start?returnTo=/x   random state + PKCE verifier in KV
+//     (10 minutes), state bound to a short-lived __Host-rc_oauth cookie, then
+//     Google (authorization code + PKCE S256, scopes openid email profile).
+//  2. GET /oauth/google/callback   state must match the cookie and KV (single
+//     use), the code is exchanged with the verifier, the email must be
+//     verified. A random session token is created; KV keeps only its SHA-256.
+//     The cookie is set and the browser goes to /x on this origin.
+//  3. Every API call re-reads the account from D1, so suspensions, role changes
+//     and deletions apply at once, and a session created before
+//     users.sessions_after ("sign out of all devices", suspension) is refused.
 
-import { json, fail, sqlNow, newId, sha256Hex, randomToken, readCookie, readJson, cookieName, setCookie, clearCookie, apiOrigin, frontendUrl, bearerToken } from './http.js';
+import { json, fail, sqlNow, newId, sha256Hex, randomToken, readCookie, cookieName, setCookie, clearCookie, siteUrl } from './http.js';
 
 const AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
 export const SCOPES = 'openid email profile';
 const STATE_TTL = 600;
-const HANDOFF_TTL = 120;
 export const SESSION_TTL = 60 * 60 * 24 * 14;   // 14 days
 const OAUTH = 'rc_oauth';
-const CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;      // base64url SHA-256
+export const SESSION = 'rc_session';
+const TOKEN_RE = /^[A-Za-z0-9_-]{40,64}$/;
 
 export const googleConfigured = env => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
-export const redirectUri = (env, request) => `${apiOrigin(env, request)}/oauth/google/callback`;
+export const redirectUri = (env, request) => siteUrl(env, request, '/oauth/google/callback');
 
-// A path on the FRONTEND (relative to its base path), never an absolute URL,
-// an API/OAuth route or the sign-in page itself.
+// A path on this site, never an absolute URL, an API/OAuth route or the
+// sign-in page itself.
 export function sanitizeReturnPath(raw) {
   if (typeof raw !== 'string' || !raw || raw.length > 200) return null;
   if (raw[0] !== '/' || raw[1] === '/' || /[\u0000- \u007f\\#]/.test(raw)) return null;
@@ -56,24 +52,21 @@ export function sanitizeReturnPath(raw) {
 }
 
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-export const challengeFor = async verifier => b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+const challengeFor = async verifier => b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
 const redirect = (location, cookies = []) => {
   const h = new Headers({ Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
   for (const c of cookies) h.append('Set-Cookie', c);
   return new Response(null, { status: 302, headers: h });
 };
-// Back to the frontend sign-in page with an error code (in the fragment).
-const signinError = (env, code, cookies = []) => redirect(`${frontendUrl(env, '/signin')}#rc_error=${encodeURIComponent(code)}`, cookies);
+// Back to the sign-in page with an error code.
+const signinError = (env, request, code, cookies = []) => redirect(siteUrl(env, request, `/signin?error=${encodeURIComponent(code)}`), cookies);
 
 export async function startOAuth(request, env) {
-  if (!googleConfigured(env)) return signinError(env, 'not_configured');
-  const params = new URL(request.url).searchParams;
-  const challenge = params.get('challenge') || '';
-  if (!CHALLENGE_RE.test(challenge)) return signinError(env, 'invalid_state');
-  const returnTo = sanitizeReturnPath(params.get('returnTo')) || '/';
+  if (!googleConfigured(env)) return signinError(env, request, 'not_configured');
+  const returnTo = sanitizeReturnPath(new URL(request.url).searchParams.get('returnTo')) || '/dashboard';
   const state = randomToken(24);
   const verifier = randomToken(48);
-  await env.robotaxi_codes_sessions.put(`oauth:${state}`, JSON.stringify({ verifier, returnTo, challenge }), { expirationTtl: STATE_TTL });
+  await env.robotaxi_codes_sessions.put(`oauth:${state}`, JSON.stringify({ verifier, returnTo }), { expirationTtl: STATE_TTL });
   const u = new URL(AUTHORIZE_URL);
   u.search = new URLSearchParams({
     response_type: 'code', client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirectUri(env, request),
@@ -116,16 +109,19 @@ export async function upsertGoogleUser(sql, env, profile) {
   return sql.prepare(`SELECT * FROM users WHERE id = ?`).bind(id).first();
 }
 
+// A new session for userId; returns the raw token (only its hash is stored).
 export async function createSession(env, userId) {
   const token = randomToken(32);
   await env.robotaxi_codes_sessions.put(`session:${await sha256Hex(token)}`, JSON.stringify({ user_id: userId, created_at: Date.now() }), { expirationTtl: SESSION_TTL });
   return token;
 }
+export const sessionCookie = (env, token) => setCookie(env, SESSION, token, { maxAge: SESSION_TTL });
+export const clearSessionCookie = env => clearCookie(env, SESSION);
 
 export async function handleCallback(request, env, { fetcher = fetch } = {}) {
   const url = new URL(request.url);
   const clear = [clearCookie(env, OAUTH)];
-  const back = code => signinError(env, code, clear);
+  const back = code => signinError(env, request, code, clear);
   if (!googleConfigured(env)) return back('not_configured');
   if (url.searchParams.get('error')) return back('cancelled');
   const code = url.searchParams.get('code');
@@ -138,7 +134,7 @@ export async function handleCallback(request, env, { fetcher = fetch } = {}) {
   await env.robotaxi_codes_sessions.delete(key);   // single use
   let flow;
   try { flow = JSON.parse(stored); } catch (e) { return back('invalid_state'); }
-  if (!flow || !CHALLENGE_RE.test(flow.challenge || '')) return back('invalid_state');
+  if (!flow || typeof flow.verifier !== 'string') return back('invalid_state');
 
   let profile;
   try {
@@ -157,43 +153,31 @@ export async function handleCallback(request, env, { fetcher = fetch } = {}) {
 
   const user = await upsertGoogleUser(env.robotaxi_codes_db, env, profile);
   if (user.status === 'suspended') return back('suspended');
-  const handoff = randomToken(32);
-  await env.robotaxi_codes_sessions.put(`handoff:${await sha256Hex(handoff)}`, JSON.stringify({ user_id: user.id, challenge: flow.challenge }), { expirationTtl: HANDOFF_TTL });
-  const page = sanitizeReturnPath(flow.returnTo) || '/';
-  return redirect(`${frontendUrl(env, page)}#rc_auth=${handoff}`, clear);
+  const token = await createSession(env, user.id);
+  const page = sanitizeReturnPath(flow.returnTo) || '/dashboard';
+  return redirect(siteUrl(env, request, page), [...clear, sessionCookie(env, token)]);
 }
 
-// POST /api/auth/exchange { code, verifier } -> { token, expires_in, user }
-export async function exchangeHandoff(request, env) {
-  const p = await readJson(request);
-  const code = p && typeof p.code === 'string' ? p.code : '';
-  const verifier = p && typeof p.verifier === 'string' ? p.verifier : '';
-  if (!/^[A-Za-z0-9_-]{20,100}$/.test(code) || !/^[A-Za-z0-9_-]{43,128}$/.test(verifier)) return fail('invalid_handoff', 400);
-  const key = `handoff:${await sha256Hex(code)}`;
-  const raw = await env.robotaxi_codes_sessions.get(key);
-  if (!raw) return fail('invalid_handoff', 400);
-  await env.robotaxi_codes_sessions.delete(key);   // single use, even when the verifier is wrong
-  let h;
-  try { h = JSON.parse(raw); } catch (e) { return fail('invalid_handoff', 400); }
-  if (!h || h.challenge !== await challengeFor(verifier)) return fail('invalid_handoff', 400);
-  const user = await env.robotaxi_codes_db.prepare(`SELECT * FROM users WHERE id = ?`).bind(h.user_id).first();
-  if (!user) return fail('invalid_handoff', 400);
-  if (user.status !== 'active') return fail('account_suspended', 403);
-  const token = await createSession(env, user.id);
-  return json({ token, expires_in: SESSION_TTL, user: publicUser(user) });
+// The session token from this request's cookie, or null.
+export function sessionToken(request, env) {
+  const t = readCookie(request, cookieName(env, SESSION));
+  return t && TOKEN_RE.test(t) ? t : null;
 }
 
 // The signed-in account for this request, or null. Re-read from D1 every time,
-// so suspensions, role changes and deletions apply immediately.
+// so suspensions, role changes, revocations and deletions apply immediately.
 export async function viewer(request, env) {
-  const token = bearerToken(request);
+  const token = sessionToken(request, env);
   if (!token) return null;
   const raw = await env.robotaxi_codes_sessions.get(`session:${await sha256Hex(token)}`);
   if (!raw) return null;
   let s;
   try { s = JSON.parse(raw); } catch (e) { return null; }
   if (!s || !s.user_id) return null;
-  return env.robotaxi_codes_db.prepare(`SELECT * FROM users WHERE id = ?`).bind(s.user_id).first();
+  const user = await env.robotaxi_codes_db.prepare(`SELECT * FROM users WHERE id = ?`).bind(s.user_id).first();
+  if (!user) return null;
+  if (Number(user.sessions_after || 0) >= Number(s.created_at || 0) && user.sessions_after) return null;   // revoked (created at or before)
+  return user;
 }
 
 // For writes: signed in AND not suspended.
@@ -211,9 +195,22 @@ export async function requireAdmin(request, env) {
 }
 
 export async function signOut(request, env) {
-  const token = bearerToken(request);
+  const token = sessionToken(request, env);
   if (token) await env.robotaxi_codes_sessions.delete(`session:${await sha256Hex(token)}`);
-  return json({ success: true });
+  return json({ success: true }, 200, { 'Set-Cookie': clearSessionCookie(env) });
+}
+
+// POST /api/auth/signout-all: ends every session of this account, everywhere.
+export async function signOutEverywhere(request, env) {
+  const user = await viewer(request, env);
+  if (!user) return fail('sign_in_required', 401);
+  const token = sessionToken(request, env);
+  await env.robotaxi_codes_db.batch([
+    env.robotaxi_codes_db.prepare(`UPDATE users SET sessions_after = ?, updated_at = ? WHERE id = ?`).bind(Date.now(), sqlNow(), user.id),
+    auditStmt(env.robotaxi_codes_db, { actor: user.id, subject: user.id, action: 'signed_out_everywhere' })
+  ]);
+  if (token) await env.robotaxi_codes_sessions.delete(`session:${await sha256Hex(token)}`);
+  return json({ success: true }, 200, { 'Set-Cookie': clearSessionCookie(env) });
 }
 
 const publicUser = user => ({ display_name: user.display_name, avatar_url: user.avatar_url, anonymous: user.anonymous === 1, role: user.role, status: user.status });

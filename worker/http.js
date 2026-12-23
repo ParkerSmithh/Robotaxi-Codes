@@ -51,51 +51,44 @@ export async function readJson(request, max = 16384) {
   try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : null; } catch (e) { return null; }
 }
 
-// ---- Split hosting: the frontend and the API are on different sites ----
-// FRONTEND_URL  the GitHub Pages site, with its base path:
-//               https://parkersmithh.github.io/RobotaxiCodes/
-// API_URL       this Worker's public origin (OAuth redirect URI, /go links):
-//               https://robotaxi-codes.contactjoeclos.workers.dev
-// ALLOWED_ORIGINS  comma-separated origins allowed to call the API from a
-//               browser (CORS). Exact matches only, never '*'.
+// ---- Hosting ----
+// The Worker (API_URL, https://robotaxi-codes.contactjoeclos.workers.dev) serves
+// the whole site from Workers Static Assets plus the API, Google sign-in and
+// /go/:id, so every signed-in page is SAME-ORIGIN with the API and the session
+// is an HttpOnly cookie that page scripts can't read.
+// GitHub Pages (FRONTEND_URL, https://parkersmithh.github.io/RobotaxiCodes/) is
+// the public, signed-out copy of the site: browsing, FAQ, Privacy, Terms. It
+// reads public data from the API cross-origin, never with credentials, and
+// sends people to the Worker to sign in, post, report or moderate.
+// ALLOWED_ORIGINS lists the origins allowed to READ public API data from a
+// browser (CORS, GET only). Exact matches only, never '*'.
 export function frontendBase(env) {
   try { const u = new URL(env.FRONTEND_URL); return u.origin + u.pathname.replace(/\/?$/, '/'); } catch (e) { return null; }
 }
-// A page on the frontend: frontendUrl(env, '/dashboard') -> https://…/RobotaxiCodes/dashboard
+// A page on the public GitHub Pages site: frontendUrl(env, '/faq') -> https://…/RobotaxiCodes/faq
 export function frontendUrl(env, path = '/') {
   const base = frontendBase(env) || '/';
   return base + String(path || '/').replace(/^\/+/, '');
 }
+// This Worker's own origin; its pages are at the root ("/dashboard").
 export function apiOrigin(env, request) {
   try { return new URL(env.API_URL).origin; } catch (e) { return new URL(request.url).origin; }
 }
+export const siteUrl = (env, request, path = '/') => apiOrigin(env, request) + (String(path)[0] === '/' ? path : '/' + path);
 export const allowedOrigins = env => String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim().replace(/\/+$/, '')).filter(o => /^https?:\/\/[^/*]+$/.test(o));
 export const originAllowed = (env, origin) => !!origin && allowedOrigins(env).includes(origin);
 
-// CORS for browser calls from the frontend. Credentials (cookies) are never
-// used across sites, so there is no Access-Control-Allow-Credentials; the
-// session travels in the Authorization header, which a page can only send
-// after a successful preflight from an allowed origin.
+// CORS: the public Pages site may READ public data (GET/HEAD). No credentials
+// are ever allowed cross-origin, and no write is ever allowed cross-origin.
 export function corsHeaders(env, request) {
   const origin = request.headers.get('Origin');
   const h = { Vary: 'Origin' };
-  if (!originAllowed(env, origin)) return h;
-  return {
-    ...h,
-    'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE',
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-    'Access-Control-Max-Age': '600'
-  };
+  const method = request.method === 'OPTIONS' ? request.headers.get('Access-Control-Request-Method') : request.method;
+  if (!originAllowed(env, origin) || !['GET', 'HEAD'].includes(method)) return h;
+  return { ...h, 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, HEAD', 'Access-Control-Max-Age': '600' };
 }
 
-// The session token, from "Authorization: Bearer <token>".
-export function bearerToken(request) {
-  const m = (request.headers.get('Authorization') || '').match(/^Bearer ([A-Za-z0-9_-]{20,100})$/);
-  return m ? m[1] : null;
-}
-
-// ---- Cookies (only the short-lived OAuth state cookie, on the Worker's own site) ----
+// ---- Cookies: the session and the short-lived OAuth state, both on the Worker's own site ----
 // HTTPS sites use the __Host- prefix (Secure, Path=/, no Domain). A plain-http
 // local origin (wrangler dev on http://localhost) can't, so it gets the bare name.
 export function cookieName(env, base) {
@@ -107,7 +100,7 @@ export function readCookie(request, name) {
   const header = request.headers.get('Cookie') || '';
   for (const part of header.split(/;\s*/)) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i) === name) return decodeURIComponent(part.slice(i + 1));
+    if (i > 0 && part.slice(0, i) === name) { try { return decodeURIComponent(part.slice(i + 1)); } catch (e) { return null; } }
   }
   return null;
 }
@@ -120,13 +113,16 @@ export function setCookie(env, base, value, { maxAge } = {}) {
 }
 export const clearCookie = (env, base) => setCookie(env, base, '', { maxAge: 0 });
 
-// ---- Write protection ----
-// Sessions are bearer tokens, not cookies, so a cross-site page can't ride on
-// them (no CSRF). As defense in depth, every state-changing API call must also
-// come from an allowed origin and send JSON, which forces a CORS preflight.
+// ---- Write protection (CSRF) ----
+// The session is a SameSite=Lax cookie, and on top of that every state-changing
+// call must come from this Worker's own pages: Origin must be exactly this
+// origin, Sec-Fetch-Site (sent by modern browsers) must be same-origin, and the
+// body must be JSON (DELETE has none).
 export function allowedWrite(env, request) {
   if (request.method === 'GET' || request.method === 'HEAD') return true;
-  if (!originAllowed(env, request.headers.get('Origin'))) return false;
+  if (request.headers.get('Origin') !== apiOrigin(env, request)) return false;
+  const site = request.headers.get('Sec-Fetch-Site');
+  if (site && site !== 'same-origin') return false;
   if (request.method === 'DELETE') return true;
   return /^application\/json\b/i.test(request.headers.get('Content-Type') || '');
 }

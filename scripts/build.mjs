@@ -1,13 +1,26 @@
-// Builds the GitHub Pages frontend into dist/:
-//   site/pages/*.html + site/partials/*  -> dist/*.html
-//   public/*                             -> dist/* (JS gets the base path too)
-//   Tailwind + site/css/*                -> dist/css/tw.css, dist/css/site.css
-//   plus sitemap.xml, robots.txt, site.webmanifest and .nojekyll.
+// Builds the site twice from the same sources:
 //
-// The backend is a separate Cloudflare Worker (site.config.json apiUrl). Pages
-// read its address and the base path from <meta name="rc-api"> / "rc-base".
+//   --target pages (default) -> dist/         GitHub Pages, the public signed-out copy
+//       https://parkersmithh.github.io/RobotaxiCodes/ (base path /RobotaxiCodes).
+//       Reads public data from the Worker API cross-origin. The account pages
+//       (sign-in, dashboard, post, admin) are only small redirects to the Worker,
+//       and every link to them points at the Worker.
+//   --target worker          -> dist-worker/  Workers Static Assets for the Worker
+//       https://robotaxi-codes.contactjoeclos.workers.dev (base path "/"). The
+//       full site, same-origin with the API, so sessions are HttpOnly cookies.
+//       Security headers come from _headers.
 //
-// Options (tests and local previews):  --out <dir>  --site <url>  --api <url>  --no-css
+//   site/pages/*.html + site/partials/*  -> *.html
+//   public/*                             -> * (JS gets the base path too)
+//   Tailwind + site/css/*                -> css/tw.css, css/site.css
+//   plus sitemap.xml, robots.txt, site.webmanifest (and .nojekyll or _headers).
+//
+// Pages read the base path, the API origin and the account origin from
+// <meta name="rc-base">, "rc-api" and "rc-account" (empty = this origin).
+// Canonical and share URLs always point at the public Pages site.
+//
+// Options (tests and local previews):  --target pages|worker  --out <dir>
+//   --site <url> (public site)  --api <url> (Worker origin)  --no-css
 // Page metadata is a leading comment:
 //   <!--
 //   title: Page title
@@ -29,10 +42,16 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > -1 ? process.argv[i + 1] : fallback; };
 const config = JSON.parse(readFileSync(join(ROOT, 'site.config.json'), 'utf8'));
-const OUT = resolve(ROOT, arg('out', 'dist'));
-const SITE = String(arg('site', config.siteUrl)).replace(/\/$/, '');
-const API = new URL(String(arg('api', config.apiUrl))).origin;
-const BASE = new URL(SITE).pathname.replace(/\/$/, '');
+const TARGET = arg('target', 'pages');
+if (!['pages', 'worker'].includes(TARGET)) throw new Error(`--target must be pages or worker, not ${TARGET}`);
+const WORKER = TARGET === 'worker';
+const OUT = resolve(ROOT, arg('out', WORKER ? 'dist-worker' : 'dist'));
+const SITE = String(arg('site', config.siteUrl)).replace(/\/$/, '');       // public site, for canonical/share URLs
+const WORKER_ORIGIN = new URL(String(arg('api', config.apiUrl))).origin;   // the Worker: API, sign-in, account pages
+const BASE = WORKER ? '' : new URL(SITE).pathname.replace(/\/$/, '');
+const API = WORKER ? '' : WORKER_ORIGIN;           // '' = same origin
+const ACCOUNT = WORKER ? '' : WORKER_ORIGIN;       // where account pages live; '' = here
+const ACCOUNT_PAGES = ['signin', 'dashboard', 'admin', 'submit'];
 const REPO = `https://github.com/${config.repo}`;
 const CONTACT = config.contactEmail
   ? `<a href="mailto:${config.contactEmail}">${config.contactEmail}</a>`
@@ -44,11 +63,15 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replac
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, 'css'), { recursive: true });
 cpSync(join(ROOT, 'public'), OUT, { recursive: true });
-writeFileSync(join(OUT, '.nojekyll'), '');
+if (!WORKER) writeFileSync(join(OUT, '.nojekyll'), '');
 
-// Root-relative URLs ("/x") get the base path ("/RobotaxiCodes/x"). Applies to
-// href/src/action attributes and srcset lists, in pages and in scripts.
+// Links to account pages ("/submit", "/signin?returnTo=…") go to the Worker on
+// the Pages build. Other root-relative URLs ("/x") get the base path
+// ("/RobotaxiCodes/x"). Applies to href/src/action attributes and srcset
+// lists, in pages and in scripts.
+const ACCOUNT_LINK = new RegExp(`(\\s(?:href|action)=")\\/(${ACCOUNT_PAGES.join('|')})(?=[?#"])`, 'g');
 const withBase = text => text
+  .replace(ACCOUNT_LINK, ACCOUNT ? `$1${ACCOUNT}/$2` : '$1/$2')
   .replace(/(\s(?:href|src|action)=")\/(?!\/)/g, `$1${BASE}/`)
   .replace(/srcset="([^"]*)"/g, (m, v) => `srcset="${v.replace(/(^|,\s*)\/(?!\/)/g, `$1${BASE}/`)}"`);
 for (const f of readdirSync(join(OUT, 'js'))) writeFileSync(join(OUT, 'js', f), withBase(readFileSync(join(OUT, 'js', f), 'utf8')));
@@ -89,18 +112,19 @@ const ORG_LD = JSON.stringify({ '@context': 'https://schema.org', '@graph': [
   { '@type': 'WebSite', '@id': `${SITE}/#site`, name: 'Robotaxi Codes', url: `${SITE}/`, publisher: { '@id': `${SITE}/#org` } }
 ] });
 
-// GitHub Pages can't send headers, so the policy is a <meta> tag. No inline
-// scripts anywhere (JSON-LD is data, not script). The only other origins are
-// the Robotaxi Codes Worker (API) and Cloudflare Turnstile.
+// No inline scripts anywhere (JSON-LD is data, not script). The only other
+// origins are the Worker (API, on the Pages build) and Cloudflare Turnstile.
+// GitHub Pages can't send headers, so there the policy is a <meta> tag; the
+// Worker build also sends it (plus frame-ancestors) as a header via _headers.
 const CSP = [
   "default-src 'self'",
   "script-src 'self' https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https://*.googleusercontent.com",
   "font-src 'self'",
-  `connect-src 'self' ${API}`,
+  `connect-src 'self'${API ? ' ' + API : ''}`,
   'frame-src https://challenges.cloudflare.com',
-  `form-action 'self' ${API}`,
+  "form-action 'self'",
   "base-uri 'self'",
   "object-src 'none'"
 ].join('; ');
@@ -115,6 +139,7 @@ function head(m) {
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="rc-base" content="${esc(BASE)}">
 <meta name="rc-api" content="${esc(API)}">
+<meta name="rc-account" content="${esc(ACCOUNT)}">
 <title>Robotaxi Codes</title>
 <meta name="description" content="${esc(m.description)}">
 ${index ? `<link rel="canonical" href="${url}">` : '<meta name="robots" content="noindex, nofollow">'}
@@ -143,14 +168,50 @@ ${index ? `<link rel="canonical" href="${url}">` : '<meta name="robots" content=
 <script type="application/ld+json">${ORG_LD}</script>`;
 }
 
-const VARS = { site: SITE, contact: CONTACT, repo: REPO, api: API };
+const VARS = { site: SITE, contact: CONTACT, repo: REPO, api: WORKER_ORIGIN };
 const pages = readdirSync(join(ROOT, 'site', 'pages')).filter(f => f.endsWith('.html')).sort();
 const sitemap = [];
+
+// On the Pages build, an account page is only a pointer to the Worker, which
+// keeps the query string (?returnTo=…) through js/account-redirect.js. Old
+// links and bookmarks to parkersmithh.github.io/RobotaxiCodes/signin keep working.
+function accountStub(name, m) {
+  const target = `${ACCOUNT}/${name}`;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'self'; object-src 'none'">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="rc-account-target" content="${esc(target)}">
+<meta http-equiv="refresh" content="2; url=${esc(target)}">
+<title>Robotaxi Codes</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="${asset('/css/tw.css')}">
+<link rel="stylesheet" href="${asset('/css/site.css')}">
+</head>
+<body>
+<main id="main" class="ref-page"><div class="ref-wrap" style="padding:96px 20px;text-align:center">
+<p class="ref-eyebrow">Robotaxi Codes account</p>
+<h1 class="dash-title" style="margin-top:12px">${esc(m.title.replace(/ \|.*$/, ''))}</h1>
+<p class="ref-muted">Accounts live on the Robotaxi Codes app. Taking you there now…</p>
+<p style="margin-top:20px"><a class="ref-btn ref-btn-gold" href="${esc(target)}">Continue</a></p>
+</div></main>
+<script src="${asset('/js/account-redirect.js')}" defer></script>
+</body>
+</html>
+`;
+}
+
 for (const file of pages) {
   const { meta: m, body } = meta(read(`site/pages/${file}`));
   if (!m.title || !m.description || !m.path) throw new Error(`${file}: title, description and path are required`);
+  const name = file.replace(/\.html$/, '');
+  if (!WORKER && ACCOUNT_PAGES.includes(name)) { writeFileSync(join(OUT, file), withBase(accountStub(name, m))); continue; }
   const scripts = ['/js/site.js', ...(m.scripts ? m.scripts.split(/\s*,\s*/).map(s => `/js/${s}`) : [])];
-  let html = body.replace(/\{\{(\w+)\}\}/g, (all, name) => (VARS[name] !== undefined ? VARS[name] : partials[name] !== undefined ? partials[name] : all));
+  let html = body.replace(/\{\{(\w+)\}\}/g, (all, key) => (VARS[key] !== undefined ? VARS[key] : partials[key] !== undefined ? partials[key] : all));
   if (/\{\{\w+\}\}/.test(html)) throw new Error(`${file}: unknown partial ${html.match(/\{\{\w+\}\}/)[0]}`);
   html = `<!DOCTYPE html>
 <html lang="en" data-nav="${esc(m.nav || '')}">
@@ -168,14 +229,15 @@ ${scripts.map(s => `<script src="${asset(s)}" defer></script>`).join('\n')}
   if (m.index !== 'false') sitemap.push(m.path);
 }
 
-writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
+if (!WORKER) {
+  writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${sitemap.map(p => `  <url><loc>${SITE}${p === '/' ? '/' : p}</loc></url>`).join('\n')}
 </urlset>
 `);
-// A project site's robots.txt isn't read by crawlers (only the user site's is),
-// so the private pages also carry noindex. This copy documents the intent.
-writeFileSync(join(OUT, 'robots.txt'), `User-agent: *
+  // A project site's robots.txt isn't read by crawlers (only the user site's is),
+  // so the private pages also carry noindex. This copy documents the intent.
+  writeFileSync(join(OUT, 'robots.txt'), `User-agent: *
 Allow: ${BASE}/
 Disallow: ${BASE}/dashboard
 Disallow: ${BASE}/admin
@@ -183,4 +245,37 @@ Disallow: ${BASE}/signin
 
 Sitemap: ${SITE}/sitemap.xml
 `);
-console.log(`Built ${pages.length} pages into ${OUT} (site ${SITE}, API ${API}).`);
+} else {
+  // The Worker copy is for signed-in use; the public, indexed copy is on Pages
+  // (every page's canonical URL points there).
+  writeFileSync(join(OUT, 'robots.txt'), `User-agent: *
+Disallow: /api/
+Disallow: /go/
+Disallow: /oauth/
+Disallow: /dashboard
+Disallow: /admin
+Disallow: /signin
+
+Sitemap: ${SITE}/sitemap.xml
+`);
+  // Workers Static Assets headers. Pages are never framed; account pages and
+  // HTML are never cached by shared caches.
+  writeFileSync(join(OUT, '_headers'), `/*
+  Content-Security-Policy: ${CSP}; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+/dashboard
+  Cache-Control: private, no-store
+/admin
+  Cache-Control: private, no-store
+/signin
+  Cache-Control: private, no-store
+/submit
+  Cache-Control: private, no-store
+`);
+}
+console.log(`Built ${pages.length} pages for ${TARGET} into ${OUT} (public site ${SITE}, Worker ${WORKER_ORIGIN}).`);

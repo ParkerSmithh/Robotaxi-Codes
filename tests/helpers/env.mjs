@@ -4,7 +4,8 @@ import { createTestD1, fakeKV } from './d1-sqlite.mjs';
 import { createSession, rankFor } from '../../worker/auth.js';
 import worker from '../../worker/index.js';
 
-// The Worker (API) and the frontend are on different sites, as in production.
+// The Worker serves the signed-in site and the API (same origin, cookie
+// sessions); the public GitHub Pages copy is another site, as in production.
 export const ORIGIN = 'https://robotaxi-codes.test';
 export const FRONTEND = 'https://pages.test/RobotaxiCodes/';
 export const FRONT_ORIGIN = 'https://pages.test';
@@ -18,10 +19,10 @@ export async function makeEnv({ users = [], admins = [] } = {}) {
       .bind(id, 'sub-' + id, id.slice(0, 8) + '@example.com', 'Name ' + id.slice(0, 4), 'Rider ' + id.slice(0, 4), admins.includes(id) ? 'admin' : 'user', await rankFor(id))._exec();
     cookies[id] = await createSession(env, id);
   }
-  // A browser call from the frontend: Origin is the Pages site, the session is a bearer token.
-  async function call(method, path, { as, body, origin = FRONT_ORIGIN, headers = {} } = {}) {
+  // A browser call from the Worker's own pages: same Origin, session cookie.
+  async function call(method, path, { as, body, origin = ORIGIN, headers = {} } = {}) {
     const h = { ...headers };
-    if (as) h.Authorization = `Bearer ${cookies[as]}`;
+    if (as) h.Cookie = `__Host-rc_session=${cookies[as]}`;
     if (origin) h.Origin = origin;
     if (body !== undefined) h['Content-Type'] = 'application/json';
     const r = await worker.fetch(new Request(ORIGIN + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' }), env, { waitUntil() {} });

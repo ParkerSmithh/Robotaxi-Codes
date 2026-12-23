@@ -36,7 +36,7 @@
 // copies, opens or redemptions.
 
 import { json, fail, sqlNow, monthOf, nextMonthStart, RESET_TIME_ZONE, newId, ID_RE, readJson, sha256Hex, frontendUrl } from './http.js';
-import { requireUser, viewer, auditStmt } from './auth.js';
+import { requireUser, viewer, auditStmt, sessionToken, clearSessionCookie } from './auth.js';
 import { readSettings, normalizeLink, linkStillAllowed, publicProgram, submissionGates } from './settings.js';
 import { verifyTurnstile } from './turnstile.js';
 import { purgeExpiredListings } from './reset.js';
@@ -297,14 +297,29 @@ export async function apiUpdateProfile(request, env) {
 export async function apiDeleteAccount(request, env) {
   const { user, error } = await requireUser(request, env);
   if (error) return error;
+  const sql = env.robotaxi_codes_db;
+  // Keep links removed by moderation blocked once their rows cascade away (hash only).
+  const removed = (await sql.prepare(`SELECT DISTINCT link_norm FROM referral_listings WHERE user_id = ? AND status = 'removed'`).bind(user.id).all()).results || [];
+  const blocks = await Promise.all(removed.map(async r => sql.prepare(`INSERT OR IGNORE INTO blocked_links (link_hash) VALUES (?)`).bind(await sha256Hex('link:' + r.link_norm))));
   await env.robotaxi_codes_db.batch([
+    ...blocks,
     env.robotaxi_codes_db.prepare(`DELETE FROM users WHERE id = ?`).bind(user.id),
     // The activity record would otherwise keep this account's id, links and names.
     env.robotaxi_codes_db.prepare(`DELETE FROM audit_log WHERE actor_user_id = ? OR subject_user_id = ?`).bind(user.id, user.id),
     auditStmt(env.robotaxi_codes_db, { actor: null, action: 'account_deleted', detail: { id_hash: (await sha256Hex(user.id)).slice(0, 16) } })
   ]);
+  const token = sessionToken(request, env);
+  if (token) await env.robotaxi_codes_sessions.delete(`session:${await sha256Hex(token)}`);
   await bumpEpoch(env);
-  return json({ success: true });
+  return json({ success: true }, 200, { 'Set-Cookie': clearSessionCookie(env) });
+}
+
+// A link an admin removed stays blocked: by its removed listing row while the
+// account exists, and by a hash in blocked_links after the account is deleted.
+async function removedByModeration(env, norm) {
+  const sql = env.robotaxi_codes_db;
+  if (await sql.prepare(`SELECT 1 FROM referral_listings WHERE link_norm = ? AND status = 'removed' LIMIT 1`).bind(norm).first()) return true;
+  return !!(await sql.prepare(`SELECT 1 FROM blocked_links WHERE link_hash = ?`).bind(await sha256Hex('link:' + norm)).first());
 }
 
 // Shared checks for anything that puts a link into the directory.
@@ -316,7 +331,7 @@ async function checkNewLink(request, env, user, p, settings, { now, turnstile })
   if (link.error) return { error: fail(link.error) };
   if (await countAudit(env.robotaxi_codes_db, user.id, 'listing_created', now - 86400000) >= LIMITS.createsPerDay) return { error: fail('rate_limited', 429) };
   // A link an admin removed can't come back, from any account.
-  const removed = await env.robotaxi_codes_db.prepare(`SELECT 1 FROM referral_listings WHERE link_norm = ? AND status = 'removed' LIMIT 1`).bind(link.norm).first();
+  const removed = await removedByModeration(env, link.norm);
   if (removed) return { error: fail('link_removed_by_moderation', 409) };
   return { link };
 }
@@ -397,7 +412,7 @@ export async function apiEditListing(request, env, { now = Date.now() } = {}) {
   const link = normalizeLink(p.link, settings);
   if (link.error) return fail(link.error);
   if (await countAudit(env.robotaxi_codes_db, user.id, 'listing_edited', now - 3600000) >= LIMITS.editsPerHour) return fail('rate_limited', 429);
-  const removed = await env.robotaxi_codes_db.prepare(`SELECT 1 FROM referral_listings WHERE link_norm = ? AND status = 'removed' LIMIT 1`).bind(link.norm).first();
+  const removed = await removedByModeration(env, link.norm);
   if (removed) return fail('link_removed_by_moderation', 409);
   const at = sqlNow(now);
   const bad = await runWrite(env, [

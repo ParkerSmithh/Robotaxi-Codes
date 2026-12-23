@@ -1,7 +1,8 @@
 # Copy to .dev.vars for `npm run dev` (local only; never commit .dev.vars).
 # Local dev uses local D1/KV storage under .wrangler/, never the remote resources.
 ENVIRONMENT=development
-# The local frontend (`npm run dev:site` serves it here) and this Worker.
+# `npm run dev` serves the Worker copy of the site and the API on :8787.
+# `npm run dev:site` (optional) serves the public Pages copy on :8790.
 FRONTEND_URL=http://localhost:8790/RobotaxiCodes/
 API_URL=http://localhost:8787
 ALLOWED_ORIGINS=http://localhost:8790

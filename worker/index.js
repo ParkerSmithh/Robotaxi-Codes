@@ -1,16 +1,21 @@
-// Robotaxi Codes Worker: the BACKEND only. The pages are static files on GitHub
-// Pages (FRONTEND_URL, https://parkersmithh.github.io/RobotaxiCodes/); this
-// Worker (API_URL, https://robotaxi-codes.contactjoeclos.workers.dev) serves:
-//   /api/*            JSON API, called cross-origin from the pages (CORS, allowlist only)
-//   /oauth/google/*   Google sign-in (top-level navigations, see auth.js)
-//   /go/:id           302 to a listing's link (top-level navigation)
+// Robotaxi Codes Worker (API_URL, https://robotaxi-codes.contactjoeclos.workers.dev):
+//   /*                the site itself, from Workers Static Assets (dist-worker/,
+//                     built by scripts/build.mjs --target worker). Signed-in pages
+//                     live here, same-origin with the API (HttpOnly session cookie).
+//   /api/*            JSON API. The public GitHub Pages copy of the site
+//                     (FRONTEND_URL) may READ public data cross-origin (CORS, GET
+//                     only, ALLOWED_ORIGINS); every write must come from this origin.
+//   /oauth/google/*   Google sign-in (see auth.js)
+//   /go/:id           302 to a listing's link
 //   cron "0 * * * *"  the monthly reset (worker/reset.js)
+// Only /api/*, /oauth/* and /go/* run this code (wrangler.jsonc
+// assets.run_worker_first); everything else is served as static files.
 //
 // Bindings (wrangler.jsonc): robotaxi_codes_db (D1 robotaxi-codes-db),
-// robotaxi_codes_sessions (KV robotaxi-codes-sessions).
+// robotaxi_codes_sessions (KV robotaxi-codes-sessions), ASSETS (static files).
 
-import { fail, allowedWrite, corsHeaders, originAllowed, frontendUrl } from './http.js';
-import { startOAuth, handleCallback, exchangeHandoff, signOut, sessionInfo } from './auth.js';
+import { fail, allowedWrite, corsHeaders, originAllowed } from './http.js';
+import { startOAuth, handleCallback, signOut, signOutEverywhere, sessionInfo } from './auth.js';
 import {
   apiProgram, apiListReferrals, apiRandomReferral, apiGetReferral, goToReferral, apiMe, apiUpdateProfile, apiDeleteAccount,
   apiCreateListing, apiEditListing, apiReplaceListing, apiListingAction, apiUpdateRewards, apiReportReferral
@@ -31,9 +36,10 @@ function finish(response, env, request, api) {
   const r = new Response(response.body, response);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!r.headers.has(k)) r.headers.set(k, v);
   if (api) {
-    // Readable from the allowed frontend origins only; CORP must allow that.
-    r.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
-    for (const [k, v] of Object.entries(corsHeaders(env, request))) r.headers.set(k, v);
+    // Public GETs are readable by the GitHub Pages site (CORS), never with credentials.
+    const cors = corsHeaders(env, request);
+    if (cors['Access-Control-Allow-Origin']) r.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
+    for (const [k, v] of Object.entries(cors)) r.headers.set(k, v);
   }
   return r;
 }
@@ -48,24 +54,19 @@ async function route(request, env, ctx) {
   const go = path.match(/^\/go\/([^/]+)$/);
   if (go && m === 'GET') return goToReferral(request, env, go[1]);
 
-  if (!path.startsWith('/api/')) {
-    // The Worker has no pages: send people to the site.
-    if (path === '/' && m === 'GET') return Response.redirect(frontendUrl(env, '/'), 302);
-    // The legal pages live on the site too; these addresses just forward there.
-    if ((path === '/privacy' || path === '/terms') && m === 'GET') return Response.redirect(frontendUrl(env, path), 302);
-    return fail('not_found', 404);
-  }
+  if (!path.startsWith('/api/')) return fail('not_found', 404);
 
-  // CORS preflight: only for allowed origins, only the methods and headers we use.
+  // CORS preflight: the Pages site only ever makes simple GETs, so only those are allowed.
   if (m === 'OPTIONS') {
-    if (!originAllowed(env, request.headers.get('Origin'))) return new Response(null, { status: 403 });
+    const method = request.headers.get('Access-Control-Request-Method');
+    if (!originAllowed(env, request.headers.get('Origin')) || !['GET', 'HEAD'].includes(method)) return new Response(null, { status: 403 });
     return new Response(null, { status: 204 });
   }
   if (!allowedWrite(env, request)) return fail('cross_site_request', 403);
 
   if (path === '/api/auth/session' && m === 'GET') return sessionInfo(request, env);
-  if (path === '/api/auth/exchange' && m === 'POST') return exchangeHandoff(request, env);
   if (path === '/api/auth/signout' && m === 'POST') return signOut(request, env);
+  if (path === '/api/auth/signout-all' && m === 'POST') return signOutEverywhere(request, env);
 
   if (path === '/api/program' && m === 'GET') return apiProgram(request, env, ctx);
   if (path === '/api/referrals' && m === 'GET') return apiListReferrals(request, env, ctx);
@@ -102,7 +103,10 @@ async function route(request, env, ctx) {
 
 export default {
   async fetch(request, env, ctx) {
-    const api = new URL(request.url).pathname.startsWith('/api/');
+    const pathname = new URL(request.url).pathname;
+    // Static files (only reached here when run_worker_first doesn't match, e.g. tests).
+    if (env.ASSETS && !/^\/(api|oauth|go)(\/|$)/.test(pathname)) return env.ASSETS.fetch(request);
+    const api = pathname.startsWith('/api/');
     try {
       return finish(await route(request, env, ctx), env, request, api);
     } catch (e) {

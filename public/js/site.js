@@ -2,13 +2,15 @@
    nav indicator, header menu, toasts, avatars, sign-in return links; plus the
    account menu, program values and Turnstile.
 
-   Split hosting: these pages are on GitHub Pages under a base path
-   (<meta name="rc-base">, "/RobotaxiCodes"), and the API is a Cloudflare Worker
-   on another site (<meta name="rc-api">). Cross-site cookies are unreliable
-   (Safari, Firefox and Chrome restrict third-party cookies), so the session is
-   a bearer token kept in this site's localStorage and sent only to the API, in
-   the Authorization header. It is obtained through a one-time handoff code and
-   a verifier that never leaves this browser tab (see worker/auth.js). */
+   Hosting. The same pages are built twice (scripts/build.mjs):
+   - on the Robotaxi Codes Worker (robotaxi-codes.contactjoeclos.workers.dev),
+     same-origin with the API. Signing in, posting, reporting and admin happen
+     here. The session is an HttpOnly cookie: scripts never see it.
+   - on GitHub Pages (parkersmithh.github.io/RobotaxiCodes), the public,
+     signed-out copy. It reads public data from the Worker API without
+     credentials and links to the Worker for anything that needs an account.
+   <meta name="rc-base"> is this copy's base path, "rc-api" the API origin and
+   "rc-account" the origin of the account pages (both empty on the Worker). */
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -16,24 +18,17 @@
   const metaContent = n => { const m = document.querySelector(`meta[name="${n}"]`); return m ? m.getAttribute('content') : ''; };
   const BASE = (metaContent('rc-base') || '').replace(/\/$/, '');
   const API = (metaContent('rc-api') || location.origin).replace(/\/$/, '');
-  // A page on this site: url('/submit') -> /RobotaxiCodes/submit
+  const ACCOUNT = (metaContent('rc-account') || '').replace(/\/$/, '');
+  // True on the Worker copy, where signed-in features work.
+  const ACCOUNT_HOST = !ACCOUNT;
+  // A page on this copy of the site: url('/faq') -> /RobotaxiCodes/faq
   const url = p => BASE + (p && p[0] === '/' ? p : '/' + (p || ''));
+  // A page on the Worker copy (account pages, or any page with an account action).
+  const accountUrl = p => (ACCOUNT_HOST ? url(p) : ACCOUNT + (p && p[0] === '/' ? p : '/' + (p || '')));
   // A Worker address that the browser opens directly (top-level), e.g. /go/:id.
   const apiUrl = p => API + p;
   // The current page relative to the base path ("/submit?x=1").
   const pagePath = () => { const p = location.pathname; return (p.startsWith(BASE + '/') ? p.slice(BASE.length) : p) + location.search; };
-
-  /* ---- Session token ---- */
-  const TOKEN_KEY = 'rc_session';
-  const VERIFIER_KEY = 'rc_login_verifier';
-  const store = {
-    get() { try { return localStorage.getItem(TOKEN_KEY); } catch (e) { return null; } },
-    set(v) { try { localStorage.setItem(TOKEN_KEY, v); } catch (e) { /* storage blocked: signed out */ } },
-    clear() { try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ } }
-  };
-  const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const randomVerifier = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
-  const sha256b64url = async s => b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))));
 
   const ERRORS = {
     network: 'Couldn\'t reach Robotaxi Codes. Check your connection and try again.',
@@ -65,47 +60,24 @@
   };
   const errorText = (j, fallback) => (j && ERRORS[j.error]) || fallback || 'Something went wrong. Please try again.';
 
-  // Calls the Worker API ("/api/..."). No cookies are sent (credentials: omit);
-  // the session token, when there is one, goes in the Authorization header.
-  async function rawApi(path, { method = 'GET', body } = {}) {
-    const init = { method, mode: 'cors', credentials: 'omit', headers: {}, cache: 'no-store', referrerPolicy: 'strict-origin-when-cross-origin' };
-    const token = store.get();
-    if (token) init.headers.Authorization = `Bearer ${token}`;
+  // Calls the API ("/api/..."). On the Worker copy the session cookie goes
+  // along (same origin); on the Pages copy nothing does (public reads only).
+  async function api(path, { method = 'GET', body } = {}) {
+    const init = { method, credentials: ACCOUNT_HOST ? 'same-origin' : 'omit', headers: {}, cache: 'no-store' };
+    if (!ACCOUNT_HOST) init.mode = 'cors';
     if (body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
     let r;
     try { r = await fetch(API + path, init); } catch (e) { return { ok: false, status: 0, json: { error: 'network' } }; }
     let json = null;
     try { json = await r.json(); } catch (e) { json = null; }
-    if (r.status === 401 && token) store.clear();   // expired or signed out elsewhere
+    if (!r.ok && !json) json = { error: r.status >= 500 ? 'server_error' : 'network' };
     return { ok: r.ok, status: r.status, json };
   }
 
-  /* ---- Finishing a sign-in: the Worker sent us back with #rc_auth=<one-time code> ---- */
-  async function finishSignIn() {
-    const m = location.hash.match(/(?:^#|&)rc_auth=([A-Za-z0-9_-]{20,100})(?:&|$)/);
-    if (!m) return;
-    // Remove the code from the address bar and history before anything else.
-    history.replaceState(null, '', location.pathname + location.search);
-    let verifier = null;
-    try { verifier = sessionStorage.getItem(VERIFIER_KEY); sessionStorage.removeItem(VERIFIER_KEY); } catch (e) { verifier = null; }
-    if (!verifier) { location.replace(url('/signin') + '#rc_error=invalid_state'); return new Promise(() => {}); }
-    const r = await rawApi('/api/auth/exchange', { method: 'POST', body: { code: m[1], verifier } });
-    if (!r.ok || !r.json || !r.json.token) {
-      location.replace(url('/signin') + '#rc_error=' + encodeURIComponent((r.json && r.json.error === 'account_suspended') ? 'suspended' : 'invalid_state'));
-      return new Promise(() => {});
-    }
-    store.set(r.json.token);
-  }
-  const authReady = finishSignIn();
-
-  const api = async (path, opts) => { await authReady; return rawApi(path, opts); };
-
-  // Starts Google sign-in on the Worker, coming back to `returnTo` on this site.
-  async function startSignIn(returnTo) {
-    const verifier = randomVerifier();
-    try { sessionStorage.setItem(VERIFIER_KEY, verifier); } catch (e) { toast('Sign-in needs browser storage. Allow it for this site and try again.', 'error'); return; }
-    const q = new URLSearchParams({ returnTo: returnTo || '/', challenge: await sha256b64url(verifier) });
-    location.assign(`${API}/oauth/google/start?${q}`);
+  // Starts Google sign-in (Worker copy only), coming back to `returnTo`.
+  function startSignIn(returnTo) {
+    if (!ACCOUNT_HOST) { location.assign(signInHref(returnTo)); return; }
+    location.assign(`${API}/oauth/google/start?${new URLSearchParams({ returnTo: returnTo || '/dashboard' })}`);
   }
 
   /* ---- Toasts (aria-live) ---- */
@@ -195,14 +167,15 @@
   /* ---- Sign-in links come back to this page ---- */
   function signInHref(target) {
     const path = target || pagePath();
-    if (!/^\/(?!\/)/.test(path) || /^\/(signin|api\/|oauth\/|go\/)/.test(path)) return url('/signin');
-    return url('/signin') + '?returnTo=' + encodeURIComponent(path);
+    if (!/^\/(?!\/)/.test(path) || /^\/(signin|api\/|oauth\/|go\/)/.test(path)) return accountUrl('/signin');
+    return accountUrl('/signin') + '?returnTo=' + encodeURIComponent(path);
   }
   function initSignInLinks() { document.querySelectorAll('a[data-signin]').forEach(a => a.setAttribute('href', signInHref())); }
 
   /* ---- Session and the account menu ---- */
   let sessionPromise = null;
-  const session = () => (sessionPromise = sessionPromise || api('/api/auth/session').then(r => (r.ok ? r.json : { signed_in: false })));
+  // The Pages copy never has a session (cookies stay on the Worker), so it doesn't ask.
+  const session = () => (sessionPromise = sessionPromise || (ACCOUNT_HOST ? api('/api/auth/session').then(r => (r.ok ? r.json : { signed_in: false, error: true })) : Promise.resolve({ signed_in: false, pages_copy: true })));
   function initAccount() {
     session().then(s => {
       if (!s.signed_in) return;
@@ -227,8 +200,8 @@
     });
   }
   async function signOut() {
-    await api('/api/auth/signout', { method: 'POST', body: {} });
-    store.clear();
+    const r = await api('/api/auth/signout', { method: 'POST', body: {} });
+    if (!r.ok) { toast(errorText(r.json), 'error'); return; }
     location.href = url('/');
   }
 
@@ -283,7 +256,7 @@
     turnstile_not_configured: "Spam protection isn't set up yet."
   };
 
-  window.RC = { GATES, $, esc, api, url, apiUrl, toast, copy, avatarHtml, initials, errorText, ERRORS, session, program, money, resetText, signInHref, startSignIn, signOut, clearSession: () => store.clear(), hasToken: async () => { await authReady; return !!store.get(); }, turnstile, initDialogs, hydrateProgram };
+  window.RC = { GATES, $, esc, api, url, apiUrl, toast, copy, avatarHtml, initials, errorText, ERRORS, session, program, money, resetText, signInHref, startSignIn, signOut, accountUrl, ACCOUNT_HOST, turnstile, initDialogs, hydrateProgram };
 
   // A picture that fails to load becomes the initials (no inline handlers: CSP).
   document.addEventListener('error', e => { const t = e.target; if (t && t.tagName === 'IMG' && t.dataset.initials) t.replaceWith(document.createTextNode(t.dataset.initials)); }, true);

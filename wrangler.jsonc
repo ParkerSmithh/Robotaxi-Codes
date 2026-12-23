@@ -1,10 +1,14 @@
-// Robotaxi Codes: Cloudflare Worker configuration (BACKEND ONLY).
+// Robotaxi Codes: Cloudflare Worker configuration.
 //
-// Split hosting:
-//   Frontend  GitHub Pages   https://parkersmithh.github.io/RobotaxiCodes/
-//             (repo ParkerSmithh/RobotaxiCodes, .github/workflows/pages.yml)
-//   Backend   this Worker    https://robotaxi-codes.contactjoeclos.workers.dev
-//             API (/api/*), Google OAuth (/oauth/google/*), /go/:id, cron.
+// Hosting:
+//   Worker        https://robotaxi-codes.contactjoeclos.workers.dev
+//                 the full site (Workers Static Assets, dist-worker/) where people
+//                 sign in, post, report and moderate, same-origin with the API
+//                 (/api/*), Google OAuth (/oauth/google/*), /go/:id and the cron.
+//                 Sessions are HttpOnly cookies on this hostname only.
+//   GitHub Pages  https://parkersmithh.github.io/RobotaxiCodes/
+//                 the public, signed-out copy (repo ParkerSmithh/RobotaxiCodes,
+//                 .github/workflows/pages.yml). Reads public API data only.
 //
 // Every resource here belongs to Robotaxi Codes only. Nothing points at
 // Cybercab Hunter: no shared Worker, D1, KV, R2, routes, domains, rate
@@ -28,6 +32,19 @@
   "workers_dev": true,
   "preview_urls": false,
 
+  // `wrangler deploy` and `wrangler dev` build the Worker copy of the site first.
+  "build": { "command": "node scripts/build.mjs --target worker" },
+
+  // The site's static files. Only API, OAuth and /go requests run the Worker;
+  // everything else is a static file with the headers in dist-worker/_headers.
+  "assets": {
+    "directory": "./dist-worker",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*", "/oauth/*", "/go/*"]
+  },
+
   "vars": {
     "ENVIRONMENT": "production",
     // The GitHub Pages site, with its base path. Sign-in returns here.
@@ -35,7 +52,8 @@
     // This Worker's public origin. Builds the Google OAuth redirect URI:
     // https://robotaxi-codes.contactjoeclos.workers.dev/oauth/google/callback
     "API_URL": "https://robotaxi-codes.contactjoeclos.workers.dev",
-    // Browser origins allowed to call the API (CORS). Exact origins, comma-separated, never "*".
+    // Browser origins allowed to READ public API data (CORS, GET only, no
+    // credentials): the GitHub Pages copy. Exact origins, comma-separated, never "*".
     "ALLOWED_ORIGINS": "https://parkersmithh.github.io",
     // Turnstile widget "robotaxi-codes" site key (public). Its secret key is the
     // TURNSTILE_SECRET_KEY secret; until that is set, publishing stays closed.

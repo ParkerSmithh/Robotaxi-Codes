@@ -4,10 +4,10 @@ A community directory of Tesla Robotaxi referral links. Riders can browse links,
 
 Robotaxi Codes is an independent community site. It is not affiliated with, endorsed by or sponsored by Tesla, Inc.
 
-- **Website (GitHub Pages):** https://parkersmithh.github.io/RobotaxiCodes/ from the repository `ParkerSmithh/RobotaxiCodes`.
-- **API (Cloudflare Worker):** https://robotaxi-codes.contactjoeclos.workers.dev serves the JSON API, Google sign-in, `/go/:id` and the monthly reset cron. It serves no pages.
-- **Stack:** static HTML, Tailwind CSS 3 and vanilla JavaScript on GitHub Pages; one Cloudflare Worker with D1 (data), KV (sessions) and Turnstile (bot checks). There is no front-end framework.
-- **Security:** [SECURITY.md](SECURITY.md) reviews the sign-in design, the shared GitHub Pages origin risk and the plan for a dedicated domain. The current deployment is for private testing only.
+- **Public website (GitHub Pages):** https://parkersmithh.github.io/RobotaxiCodes/ from the repository `ParkerSmithh/RobotaxiCodes`. Signed-out browsing, FAQ, Privacy and Terms.
+- **Account site and API (Cloudflare Worker):** https://robotaxi-codes.contactjoeclos.workers.dev serves the full site (Workers Static Assets) plus the JSON API, Google sign-in, `/go/:id` and the monthly reset cron. Sign-in, the dashboard, posting, reporting and admin happen here.
+- **Stack:** static HTML, Tailwind CSS 3 and vanilla JavaScript; one Cloudflare Worker with D1 (data), KV (sessions) and Turnstile (bot checks). There is no front-end framework.
+- **Security:** [SECURITY.md](SECURITY.md) reviews the hosting, sessions and sign-in. The current deployment is for private testing only.
 - **Plan and design:** [PLAN.md](PLAN.md) covers the migration, the security review, the rules and the gates. [DESIGN.md](DESIGN.md) covers tokens and components.
 
 ## Layout
@@ -17,27 +17,30 @@ Robotaxi Codes is an independent community site. It is not affiliated with, endo
 | `site/pages/*.html`, `site/partials/*.html` | Page sources. `npm run build` turns them into `dist/*.html`. |
 | `site/css/*.css`, `site/tailwind.css` | Styles. These compile to `dist/css/site.css`. |
 | `public/` | Static files copied into the build: JS, images, fonts, favicons. |
-| `dist/` | The build (not committed). The Pages workflow builds it and deploys it. |
+| `dist/` | The GitHub Pages build (not committed). The Pages workflow builds it and deploys it. |
+| `dist-worker/` | The Worker's copy of the site (not committed). `wrangler deploy` builds it (`build.command` in `wrangler.jsonc`) and uploads it as static assets. |
 | `worker/` | The Worker: router and CORS, Google OAuth and sessions, referrals, admin, settings, Turnstile, and the monthly reset cron (`reset.js`). |
-| `migrations/` | The D1 schema (`0001_initial.sql`), including the seeded program settings. |
+| `migrations/` | The D1 schema: `0001_initial.sql` (with the seeded program settings) and `0002_sessions_and_blocked_links.sql` (session revocation and the blocked-link list). |
 | `tests/` | API, auth, reset and site tests, plus `tests/e2e` (local split-hosting server and browser tests). |
 | `scripts/` | `build.mjs`, `check-config.mjs` (isolation check) and `make-brand-assets.mjs`. |
 
-The build puts every link, script and asset under the base path taken from `site.config.json` → `siteUrl` (`/RobotaxiCodes`), and points the pages at `apiUrl`. Both URLs can be overridden: `node scripts/build.mjs --site <url> --api <url> --out <dir>`.
+`npm run build` makes both copies of the site from the same sources:
 
-## Split hosting and sign-in
+- `node scripts/build.mjs` → `dist/`, the Pages copy, under the base path from `site.config.json` → `siteUrl` (`/RobotaxiCodes`). Account pages become redirect pages to the Worker, and every link to them points at the Worker.
+- `node scripts/build.mjs --target worker` → `dist-worker/`, the Worker copy, at the root, calling the API on its own origin, with a `_headers` file (CSP with `frame-ancestors 'none'`, HSTS and other security headers).
 
-`parkersmithh.github.io` and `robotaxi-codes.contactjoeclos.workers.dev` are different *sites* (both `github.io` and `workers.dev` are public suffixes), so a Worker cookie would be a third-party cookie on the website, and browsers increasingly block those. Sign-in therefore uses no cross-site cookies:
+Canonical URLs always point at the Pages copy. URLs can be overridden: `--site <url> --api <url> --out <dir>`.
 
-1. The sign-in page makes a random verifier, keeps it in `sessionStorage`, and sends the browser to `GET {API}/oauth/google/start?returnTo=…&challenge=SHA256(verifier)`.
-2. The Worker stores the OAuth state in KV (10 minutes), binds it to a first-party `__Host-rc_oauth` cookie on the Worker's own domain, and redirects to Google (authorization code flow with PKCE S256, scopes `openid email profile`).
-3. Google returns to `{API}/oauth/google/callback`. The Worker checks the state and cookie, exchanges the code, requires a verified email, and creates a **single-use handoff code** (KV, 2 minutes) tied to the page's challenge. It redirects to `https://parkersmithh.github.io/RobotaxiCodes/<page>#rc_auth=<code>`. The code is in the fragment, so it never reaches GitHub's servers or `Referer` headers.
-4. The page removes the fragment and POSTs `{code, verifier}` to `{API}/api/auth/exchange`. The Worker deletes the code, checks `SHA256(verifier)`, and returns a random session token (14 days). KV stores only the token's SHA-256 hash.
-5. The page keeps the token in `localStorage` (`rc_session`) and sends it as `Authorization: Bearer …` on API calls. Signing out deletes it locally and in KV.
+## Hybrid hosting and sign-in
 
-CORS: the Worker answers only origins listed in `ALLOWED_ORIGINS` (exact match, no wildcard, `Vary: Origin`), never sends `Access-Control-Allow-Credentials`, and rejects writes (POST/PATCH/DELETE) whose `Origin` isn't allowed or whose body isn't JSON. Preflights from other origins get no CORS headers.
+No custom domain is needed. The public pages stay on GitHub Pages; everything that needs an account runs on the Worker's own `workers.dev` hostname, where the session is a first-party cookie:
 
-**Known limit.** Browser storage and CORS work per *origin*, and every GitHub Pages project site of this account shares the origin `https://parkersmithh.github.io`. Any other page published under `parkersmithh.github.io/…` could read the session token and call the API. Until the site moves to a dedicated domain (plan in [SECURITY.md](SECURITY.md)), keep testing private and publish no other untrusted Pages projects on this account. The page CSP (meta tag) only allows scripts from the site itself and Turnstile, which limits token theft through injected scripts.
+1. **Sign in** sends the browser to `{Worker}/oauth/google/start?returnTo=/dashboard`. The Worker keeps the OAuth state and PKCE verifier in KV (10 minutes), binds the state to a `__Host-rc_oauth` cookie and redirects to Google (scopes `openid email profile`).
+2. Google returns to `{Worker}/oauth/google/callback`. The Worker checks the state and cookie, exchanges the code with the verifier and requires a verified email. It sets `__Host-rc_session` (HttpOnly, Secure, SameSite=Lax, Path=/, 14 days) and redirects to the `returnTo` page on the Worker. KV stores only the token's SHA-256 hash.
+3. Pages on the Worker call the API same-origin with the cookie. Page scripts can't read it.
+4. **Sign out** clears the cookie and the KV session. **Sign out everywhere** (dashboard) ends every session of the account; an admin suspension does the same.
+
+The GitHub Pages copy holds no session at all. It may only make credential-less `GET` requests to the API (CORS for the exact origins in `ALLOWED_ORIGINS`). Writes must come from the Worker's own origin (`Origin` and `Sec-Fetch-Site` checks, JSON bodies).
 
 ## Local development
 
@@ -46,9 +49,11 @@ You need Node 22.5 or later. Browser tests also need Microsoft Edge or Google Ch
 ```sh
 npm install
 npm test                 # build, then the API, auth, monthly-reset and static-site tests
-npm run test:browser     # site on :8790/RobotaxiCodes, real Worker API on :8791, in Edge; screenshots in test-results/screenshots
+npm run test:browser     # Pages copy on :8790/RobotaxiCodes, Worker (site + API) on :8791, in Edge; screenshots in test-results/screenshots
 npm run preview          # the same two local servers, with seeded demo data
 ```
+
+The browser tests use fake data in a local SQLite database: sign-in persistence, sign out everywhere, posting, duplicates, the one-a-month limit, edit/replace/delete, reports, admin moderation and suspension, account deletion, error states, Turnstile (Cloudflare's test keys; skipped without network access) and closed submissions, on desktop and mobile.
 
 `npm run preview` needs no Cloudflare account and no Google credentials. It prints test-only links that sign you in as the seeded admin, owner or new user.
 
@@ -57,9 +62,11 @@ To run the Worker in the real Workers runtime with local-only storage (under `.w
 ```sh
 cp .dev.vars.example .dev.vars   # fill in the OAuth client to test Google sign-in
 npm run db:migrate:local
-npm run dev                      # Worker API on http://localhost:8787
-npm run dev:site                 # site on http://localhost:8790/RobotaxiCodes/, calling :8787
+npm run dev                      # Worker copy of the site + API on http://localhost:8787
+npm run dev:site                 # optional: the Pages copy on http://localhost:8790/RobotaxiCodes/
 ```
+
+On plain-http localhost the cookies drop the `__Host-` prefix and `Secure`, since browsers require https for those.
 
 To make yourself an admin locally, put your Google email in `ADMIN_EMAILS` in `.dev.vars`, then sign in.
 
@@ -91,10 +98,10 @@ These resources belong to Robotaxi Codes only. Run `npm run check:config` before
 
 | Name | Value | Purpose |
 | --- | --- | --- |
-| `ENVIRONMENT` | `production` | In production, publishing stays closed until `TURNSTILE_SECRET_KEY` is set, and Turnstile tokens must come from an allowed hostname. |
-| `FRONTEND_URL` | `https://parkersmithh.github.io/RobotaxiCodes/` | Where sign-in, sign-out and `/go/:id` send people back to. |
-| `API_URL` | `https://robotaxi-codes.contactjoeclos.workers.dev` | The Worker's own origin. Used for the OAuth redirect URI. |
-| `ALLOWED_ORIGINS` | `https://parkersmithh.github.io` | Comma-separated exact origins allowed to call the API (CORS and write checks). No wildcards. |
+| `ENVIRONMENT` | `production` | In production, publishing stays closed until `TURNSTILE_SECRET_KEY` is set, and Turnstile tokens must be issued for the Worker's hostname. |
+| `FRONTEND_URL` | `https://parkersmithh.github.io/RobotaxiCodes/` | The public Pages copy (canonical links, links back from the Worker copy). |
+| `API_URL` | `https://robotaxi-codes.contactjoeclos.workers.dev` | The Worker's own origin: the OAuth redirect URI, the only origin allowed to write, and the Turnstile hostname. |
+| `ALLOWED_ORIGINS` | `https://parkersmithh.github.io` | Comma-separated exact origins allowed to **read** the public API (GET/HEAD, no credentials). No wildcards. |
 | `TURNSTILE_SITE_KEY` | `0x4AAAAAAG-tvshHEE3CHstO` | The public site key of the `robotaxi-codes` Turnstile widget. |
 | `GOOGLE_CLIENT_ID` | `661535997167-sjnkse72lj4hunf3vrl9triulnulrfd9.apps.googleusercontent.com` | The OAuth client ID. Public: it appears in every sign-in URL. |
 
@@ -119,11 +126,11 @@ In Google Cloud Console, go to **APIs & Services → Credentials** and use a **W
 
 ### Turnstile
 
-In the Cloudflare dashboard, go to **Turnstile** and use the `robotaxi-codes` widget (**Managed** mode) with the hostname `parkersmithh.github.io` (the widget is only shown on the Pages site; `robotaxi-codes.contactjoeclos.workers.dev` is harmless to keep). Put the site key in `TURNSTILE_SITE_KEY` and the secret key in the `TURNSTILE_SECRET_KEY` secret. In production the Worker rejects tokens issued for any hostname that isn't in `ALLOWED_ORIGINS`.
+In the Cloudflare dashboard, go to **Turnstile** and use the `robotaxi-codes` widget (**Managed** mode). Its hostnames must include `robotaxi-codes.contactjoeclos.workers.dev`: the widget is shown only on the Worker copy, and in production the Worker rejects tokens issued for any other hostname. `parkersmithh.github.io` is no longer needed there. Put the site key in `TURNSTILE_SITE_KEY` and the secret key in the `TURNSTILE_SECRET_KEY` secret.
 
 ## Deploying
 
-Nothing has been deployed. Deploy only after the owner approves it. The commands below are for Windows PowerShell.
+Deploy only after the owner approves it. The commands below are for Windows PowerShell.
 
 **Website.** `.github/workflows/pages.yml` runs the tests and the isolation check, builds `dist/`, and deploys it to GitHub Pages on every push to `main` or `restart/robotaxi-codes-v2`. In the repository settings, **Pages → Source** must be **GitHub Actions**.
 
@@ -133,9 +140,9 @@ Nothing has been deployed. Deploy only after the owner approves it. The commands
 npm.cmd install
 npm.cmd test                      # API, auth, monthly reset and site tests
 npm.cmd run check:config          # isolation check
-npx.cmd wrangler deploy --dry-run # bundle only, nothing uploaded
+npx.cmd wrangler deploy --dry-run # builds dist-worker/ and bundles; nothing uploaded
 
-# Schema on the real D1 database, then the Worker
+# Schema on the real D1 database (applies only migrations not yet applied), then the Worker and its site copy
 npx.cmd wrangler d1 migrations apply robotaxi-codes-db --remote
 npx.cmd wrangler deploy
 

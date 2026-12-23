@@ -1,9 +1,9 @@
-import { allowedOrigins } from './http.js';
+import { apiOrigin } from './http.js';
 
 // Cloudflare Turnstile (widget "robotaxi-codes") on publishing, replacing and
-// reporting. The widget runs on the GitHub Pages frontend, so its tokens carry
-// that hostname (parkersmithh.github.io); in production a token issued for any
-// hostname outside ALLOWED_ORIGINS is refused.
+// reporting. Those forms are served by this Worker, so the widget's tokens
+// carry the Worker's hostname (robotaxi-codes.contactjoeclos.workers.dev); in
+// production a token issued for any other hostname is refused.
 // With no TURNSTILE_SECRET_KEY (local development) the check passes; in
 // production a missing secret keeps public submissions closed instead
 // (settings.js submissionGates), so it can't be silently skipped there.
@@ -20,7 +20,7 @@ export async function verifyTurnstile(env, token, request, { fetcher = fetch } =
     const r = await fetcher(VERIFY_URL, { method: 'POST', body });
     const out = await r.json();
     if (!out || out.success !== true) return false;
-    if (env.ENVIRONMENT === 'production' && !allowedOrigins(env).some(o => new URL(o).hostname === out.hostname)) return false;
+    if (env.ENVIRONMENT === 'production' && out.hostname !== new URL(apiOrigin(env, request)).hostname) return false;
     return true;
   } catch (e) { return false; }
 }

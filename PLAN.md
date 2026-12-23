@@ -5,6 +5,13 @@ links. It is rebuilt from the Cybercab Hunter referral page (source repository
 `ParkerSmithh/CybercabHunter`, commit `bd62156`). It reuses that code and its
 architecture, but none of Cybercab Hunter's infrastructure, credentials or data.
 
+> **Update, December 23, 2026: hybrid hosting.** The Worker now also serves the full site
+> (Workers Static Assets). Sign-in, the dashboard, posting, reporting and admin run there,
+> with an HttpOnly `__Host-rc_session` cookie, "sign out everywhere" and revocation on
+> suspension. The GitHub Pages copy is public and signed-out only, holds no session and may
+> only read the public API. The bearer token, `localStorage` and the code handoff described
+> below are gone. See README.md and SECURITY.md.
+>
 > **Update, December 23, 2026 (branch `cloudflare-worker`).** The site is split-hosted:
 > the pages stay on GitHub Pages at `https://parkersmithh.github.io/RobotaxiCodes/`, and the
 > Worker `robotaxi-codes` (on workers.dev) serves only the API, Google sign-in, `/go/:id` and

@@ -9,3 +9,4 @@ node_modules/
 .DS_Store
 test-results/
 dist/
+dist-worker/

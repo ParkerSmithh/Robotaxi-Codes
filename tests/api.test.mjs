@@ -4,12 +4,12 @@ import { makeEnv, makeCheck, uid, ORIGIN, FRONTEND, FRONT_ORIGIN } from './helpe
 import { normalizeLink, normalizeSettings, validateSettings, ruleMatches, DEFAULT_BLOCKED, submissionGates } from '../worker/settings.js';
 import { monthOf } from '../worker/http.js';
 import { referralPage, PAGE, maskLink } from '../worker/referrals.js';
-import { sanitizeReturnPath, defaultDisplayName, rankFor } from '../worker/auth.js';
+import { sanitizeReturnPath, defaultDisplayName, rankFor, createSession } from '../worker/auth.js';
 
 const t = makeCheck();
 const { check } = t;
 const [A, B, C, D, ADMIN] = [uid(1), uid(2), uid(3), uid(4), uid(9)];
-const { env, d1, call } = await makeEnv({ users: [A, B, C, D], admins: [ADMIN] });
+const { env, d1, call, cookies } = await makeEnv({ users: [A, B, C, D], admins: [ADMIN] });
 const L = s => `https://ride.example-robotaxi.test/r/${s}`;
 const OPEN = { status: 'live', reward_amount: 10, monthly_limit: 15, monthly_max: 150, submissions_enabled: true, terms_verified: true,
   allowed_link_rules: ['ride.example-robotaxi.test/r'], blocked_link_rules: DEFAULT_BLOCKED, stale_after_days: 60 };
@@ -194,6 +194,9 @@ console.log('8. Users: suspension and roles');
   check('suspend needs a reason', (await call('POST', `/api/admin/users/${A}`, { as: ADMIN, body: { action: 'suspend' } })).status === 400);
   check('admin suspends A', (await call('POST', `/api/admin/users/${A}`, { as: ADMIN, body: { action: 'suspend', reason: 'Spam' } })).status === 200);
   check('suspended account\'s listing leaves the directory at once', !(await call('GET', '/api/referrals')).json.referrals.some(r => r.link === L('ALICE1')));
+  check('suspension signs the account out everywhere', (await call('PATCH', '/api/me/profile', { as: A, body: { anonymous: false } })).status === 401);
+  await new Promise(r => setTimeout(r, 3));
+  cookies[A] = await createSession(env, A);   // a fresh session (sign-in itself is refused while suspended: auth.test)
   check('suspended account cannot write', (await call('PATCH', '/api/me/profile', { as: A, body: { anonymous: false } })).json.error === 'account_suspended');
   check('unsuspend', (await call('POST', `/api/admin/users/${A}`, { as: ADMIN, body: { action: 'unsuspend' } })).status === 200);
   check('grant admin', (await call('POST', `/api/admin/users/${D}`, { as: ADMIN, body: { action: 'grant_admin' } })).status === 200 && (await call('GET', '/api/admin/overview', { as: D })).status === 200);
@@ -205,25 +208,31 @@ console.log('8. Users: suspension and roles');
   check('duplicates endpoint', (await call('GET', '/api/admin/duplicates', { as: ADMIN })).status === 200);
 }
 
-console.log('9. Split hosting: CORS, no pages on the Worker, redirects to the frontend');
+console.log('9. Hosting: same-origin writes, read-only CORS for the Pages copy, cookie sessions');
 {
-  const pre = await call('OPTIONS', '/api/me/listing', { headers: { 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization, content-type' } });
-  check('preflight from the Pages origin allowed', pre.status === 204 && pre.headers.get('Access-Control-Allow-Origin') === FRONT_ORIGIN && /Authorization/.test(pre.headers.get('Access-Control-Allow-Headers')));
-  const evilPre = await call('OPTIONS', '/api/me/listing', { origin: 'https://evil.test' });
+  const pre = await call('OPTIONS', '/api/program', { origin: FRONT_ORIGIN, headers: { 'Access-Control-Request-Method': 'GET' } });
+  check('preflight from the Pages origin allowed for GET', pre.status === 204 && pre.headers.get('Access-Control-Allow-Origin') === FRONT_ORIGIN && pre.headers.get('Access-Control-Allow-Methods') === 'GET, HEAD');
+  const prePost = await call('OPTIONS', '/api/me/listing', { origin: FRONT_ORIGIN, headers: { 'Access-Control-Request-Method': 'POST' } });
+  check('preflight for a write is refused, even from the Pages origin', prePost.status === 403 && !prePost.headers.get('Access-Control-Allow-Origin'));
+  const evilPre = await call('OPTIONS', '/api/program', { origin: 'https://evil.test', headers: { 'Access-Control-Request-Method': 'GET' } });
   check('preflight from any other origin refused', evilPre.status === 403 && !evilPre.headers.get('Access-Control-Allow-Origin'));
-  const read = await call('GET', '/api/program');
-  check('API responses name the allowed origin exactly (never *)', read.headers.get('Access-Control-Allow-Origin') === FRONT_ORIGIN && read.headers.get('Vary') === 'Origin');
-  check('no credentialed CORS (no cookies cross-site)', !read.headers.get('Access-Control-Allow-Credentials'));
+  const read = await call('GET', '/api/program', { origin: FRONT_ORIGIN });
+  check('public reads name the Pages origin exactly (never *)', read.headers.get('Access-Control-Allow-Origin') === FRONT_ORIGIN && read.headers.get('Vary') === 'Origin');
+  check('no credentialed CORS, ever', !read.headers.get('Access-Control-Allow-Credentials'));
   const evilRead = await call('GET', '/api/program', { origin: 'https://evil.test' });
   check('other origins get no CORS headers, so browsers block reading', !evilRead.headers.get('Access-Control-Allow-Origin'));
-  check('a write from another origin is refused, even with a valid token', (await call('POST', '/api/me/listing/confirm', { as: A, body: {}, origin: 'https://evil.test' })).status === 403);
-  check('another GitHub Pages user site is a different origin', (await call('POST', '/api/me/listing/confirm', { as: A, body: {}, origin: 'https://someone-else.github.io' })).status === 403);
-  const cookieOnly = await call('GET', '/api/me', { headers: { Cookie: `__Host-rc_session=whatever` } });
-  check('cookies are not a session (bearer token only)', cookieOnly.status === 401);
-  const root = await call('GET', '/');
-  check('Worker root sends people to the site', root.status === 302 && root.headers.get('Location') === FRONTEND);
-  check('/privacy and /terms forward to the site', (await call('GET', '/privacy')).headers.get('Location') === FRONTEND + 'privacy' && (await call('GET', '/terms')).headers.get('Location') === FRONTEND + 'terms');
-  check('no pages are served by the Worker', (await call('GET', '/dashboard')).status === 404 && (await call('GET', '/admin', { as: ADMIN })).status === 404);
+  const meFromPages = await call('GET', '/api/me', { as: A, origin: FRONT_ORIGIN });
+  check('a signed-in response is never readable cross-origin', !meFromPages.headers.get('Access-Control-Allow-Origin') || meFromPages.status === 401 || !meFromPages.headers.get('Access-Control-Allow-Credentials'));
+  check('a write from the Pages origin is refused', (await call('POST', '/api/me/listing/confirm', { as: A, body: {}, origin: FRONT_ORIGIN })).json.error === 'cross_site_request');
+  check('a write from another origin is refused, even with a valid cookie', (await call('POST', '/api/me/listing/confirm', { as: A, body: {}, origin: 'https://evil.test' })).status === 403);
+  check('a write without Origin is refused', (await call('POST', '/api/me/listing/confirm', { as: A, body: {}, origin: null })).status === 403);
+  check('Sec-Fetch-Site cross-site is refused even with a matching Origin', (await call('POST', '/api/me/listing/confirm', { as: A, body: {}, headers: { 'Sec-Fetch-Site': 'same-site' } })).status === 403);
+  check('a same-origin write with Sec-Fetch-Site works', (await call('POST', '/api/me/listing/confirm', { as: A, body: {}, headers: { 'Sec-Fetch-Site': 'same-origin' } })).status === 200);
+  check('a form-encoded write is refused (JSON only)', (await call('POST', '/api/me/listing/confirm', { as: A, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })).status === 403);
+  check('a bearer token is not a session (cookies only)', (await call('GET', '/api/me', { headers: { Authorization: `Bearer ${cookies[A]}` } })).status === 401);
+  check('a session cookie without the __Host- prefix is ignored', (await call('GET', '/api/me', { headers: { Cookie: `rc_session=${cookies[A]}` } })).status === 401);
+  check('a malformed session cookie is ignored', (await call('GET', '/api/me', { headers: { Cookie: '__Host-rc_session=%E0%A4%A' } })).status === 401);
+  check('non-API paths are not handled by the Worker code (static assets serve them)', (await call('GET', '/dashboard')).status === 404);
   check('admin API still requires the admin role', (await call('GET', '/api/admin/overview', { as: A })).status === 403 && (await call('GET', '/api/admin/overview')).status === 401);
   const id = d1.query(`SELECT id FROM referral_listings WHERE user_id = ? AND status = 'active'`, A)[0].id;
   await setSettings({ ...OPEN, allowed_link_rules: ['other.example-robotaxi.test'] });
@@ -263,11 +272,33 @@ console.log('11. Auth helpers');
   const sess = await call('GET', '/api/auth/session', { as: A });
   check('session info, no email exposed', sess.json.signed_in === true && !('email' in sess.json.user));
   const out = await call('POST', '/api/auth/signout', { as: A, body: {} });
-  check('sign-out succeeds', out.status === 200 && out.json.success === true && !out.headers.get('Set-Cookie'));
+  check('sign-out succeeds and clears the cookie', out.status === 200 && out.json.success === true && (out.headers.get('Set-Cookie') || '') === '__Host-rc_session=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0');
   check('…and the server session', (await call('GET', '/api/me', { as: A })).status === 401);
+  // Sign out everywhere: every session of the account stops working, other accounts don't.
+  const otherB = await createSession(env, B);
+  const all = await call('POST', '/api/auth/signout-all', { as: B, body: {} });
+  check('sign out everywhere succeeds and clears this cookie', all.status === 200 && /Max-Age=0/.test(all.headers.get('Set-Cookie') || ''));
+  check('…and ends the account\'s other sessions too', (await call('GET', '/api/me', { headers: { Cookie: `__Host-rc_session=${otherB}` } })).status === 401);
+  check('…but not other accounts\' sessions', (await call('GET', '/api/me', { as: D })).status === 200);
+  check('…and is audited', count(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'signed_out_everywhere' AND subject_user_id = ?`, B) === 1);
+  await new Promise(r => setTimeout(r, 3));
+  cookies[B] = await createSession(env, B);
+  check('signing in again afterwards works', (await call('GET', '/api/me', { as: B })).status === 200);
+  check('sign out everywhere needs a session', (await call('POST', '/api/auth/signout-all', { body: {} })).status === 401);
+
+  // A link removed by moderation stays blocked after its account is deleted.
+  const blockedNorm = normalizeLink(L('CBLOCKED'), normalizeSettings(OPEN)).norm;
+  d1.prepare(`INSERT INTO referral_listings (id, user_id, link, link_norm, cycle_month, status, rank_key, since_at) VALUES (?, ?, ?, ?, '2026-11', 'removed', 1, '2026-11-02 00:00:00')`).bind(uid(900), C, L('CBLOCKED'), blockedNorm)._exec();
   const delC = await call('DELETE', '/api/me', { as: C });
   check('account deletion removes the user and their listings', delC.status === 200 && count(`SELECT COUNT(*) AS n FROM users WHERE id = ?`, C) === 0 && count(`SELECT COUNT(*) AS n FROM referral_listings WHERE user_id = ?`, C) === 0);
   check('account deletion leaves only an anonymous audit entry', count(`SELECT COUNT(*) AS n FROM audit_log WHERE actor_user_id = ? OR subject_user_id = ?`, C, C) === 0 && count(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'account_deleted' AND actor_user_id IS NULL`) >= 1);
+  check('account deletion clears the session cookie', /^__Host-rc_session=; .*Max-Age=0/.test(delC.headers.get('Set-Cookie') || ''));
+  check('a removed link stays blocked after its account is deleted (hash only)', count(`SELECT COUNT(*) AS n FROM blocked_links`) === 1 && !d1.query(`SELECT link_hash FROM blocked_links`)[0].link_hash.includes('cblocked'));
+  const E = uid(901);
+  d1.prepare(`INSERT INTO users (id, google_sub, email, google_name, display_name, rank_key) VALUES (?, 'sub-e', 'e@example.com', 'E', 'E', 5)`).bind(E)._exec();
+  cookies[E] = await createSession(env, E);
+  const relist = await call('POST', '/api/me/listing', { as: E, body: { link: L('CBLOCKED') } });
+  check('…so nobody can relist it', relist.status === 409 && relist.json.error === 'link_removed_by_moderation');
   check('deleted account session no longer works', (await call('GET', '/api/me', { as: C })).status === 401);
 }
 

@@ -127,7 +127,8 @@ export async function apiAdminUserAction(request, env, id, { now = Date.now() } 
   let stmts;
   if (p.action === 'suspend') {
     if (!reason) return fail('reason_required');
-    stmts = [sql.prepare(`UPDATE users SET status = 'suspended', suspended_reason = ?, updated_at = ? WHERE id = ?`).bind(reason, at, id), log('user_suspended', { reason })];
+    // Suspension also ends every session the account has (users.sessions_after).
+    stmts = [sql.prepare(`UPDATE users SET status = 'suspended', suspended_reason = ?, sessions_after = ?, updated_at = ? WHERE id = ?`).bind(reason, now, at, id), log('user_suspended', { reason })];
   } else if (p.action === 'unsuspend') {
     stmts = [sql.prepare(`UPDATE users SET status = 'active', suspended_reason = NULL, updated_at = ? WHERE id = ?`).bind(at, id), log('user_unsuspended', { reason })];
   } else if (p.action === 'grant_admin') {

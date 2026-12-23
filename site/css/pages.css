@@ -120,7 +120,9 @@
 .table th{padding:10px 14px; text-align:left; font-size:11px; font-weight:650; letter-spacing:.1em; text-transform:uppercase; color:rgb(var(--n-500)); background:rgb(var(--surface)); border-bottom:1px solid rgb(var(--ink) / .08); white-space:nowrap;}
 .table td{padding:12px 14px; vertical-align:top; border-bottom:1px solid rgb(var(--ink) / .06); color:rgb(var(--n-300));}
 .table tr:last-child td{border-bottom:0;}
-.table .mono{font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12.5px; word-break:break-all;}
+.table .mono{font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12.5px; word-break:break-all; min-width:220px;}
+/* On phones, scroll the table sideways rather than crushing columns into tall slivers. */
+@media (max-width: 760px){ .table{min-width:720px;} .table td:first-child{white-space:nowrap;} }
 .table .actions{display:flex; flex-wrap:wrap; gap:6px;}
 .table .ref-btn-sm{min-height:34px; padding:0 10px; font-size:12.5px;}
 .toolbar{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:16px;}
@@ -148,3 +150,4 @@
 .ref-mine .ref-random:hover{border-color:rgb(var(--gold) / .7); background:rgb(var(--gold) / .06);}
 a.ref-btn[aria-disabled="true"]{opacity:.5; pointer-events:none;}
 .signin-legal{max-width:380px; margin:24px auto 0; width:100%; font-size:12px; line-height:1.5; color:rgb(var(--ink) / .45);}
+.dash-error{padding:14px 16px; border-left:2px solid rgb(var(--danger-ink) / .8); border-radius:0 8px 8px 0; background:rgb(var(--danger-ink) / .06); font-size:14px; line-height:1.55; color:rgb(var(--n-300)); display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;}

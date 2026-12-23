@@ -7,11 +7,24 @@
   let me = null, anon = false, ts = null, linkMode = 'edit', confirmAction = null;
   const fmt = d => { try { return new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch (e) { return d; } };
 
+  // The page can't load the account (offline, server error): say so, offer a retry.
+  // Profile and rewards need the account data; hide them rather than show empty forms.
+  const dataPanels = () => document.querySelectorAll('[aria-labelledby="dashProfileTitle"], [aria-labelledby="dashRewardsTitle"]');
+  function showLoadError(j) {
+    dataPanels().forEach(p => p.classList.add('hidden'));
+    const box = $('dashListing');
+    if (box) box.innerHTML = `<div class="dash-error" role="alert"><p>${RC.esc(errorText(j, 'Your dashboard couldn’t load.'))}</p><button type="button" class="ref-btn ref-btn-ghost ref-btn-sm" id="dashRetry">Try again</button></div>`;
+    const btn = $('dashRetry');
+    if (btn) btn.addEventListener('click', () => { box.innerHTML = '<p class="ref-muted">Loading…</p>'; load(); });
+  }
+
   async function load() {
-    if (!(await RC.hasToken())) { location.href = RC.signInHref('/dashboard'); return; }
+    const sess = await RC.session();
+    if (!sess.signed_in && !sess.error) { location.replace(RC.signInHref('/dashboard')); return; }
     const r = await api('/api/me');
-    if (r.status === 401) { location.href = RC.signInHref('/dashboard'); return; }
-    if (!r.ok) { toast(errorText(r.json), 'error'); return; }
+    if (r.status === 401) { location.replace(RC.signInHref('/dashboard')); return; }
+    if (!r.ok) { showLoadError(r.json); return; }
+    dataPanels().forEach(p => p.classList.remove('hidden'));
     me = r.json;
     render();
   }
@@ -168,10 +181,14 @@
     $('linkForm').addEventListener('submit', submitLink);
     $('confirmGo').addEventListener('click', async () => { $('confirmDialog').close(); if (confirmAction) await confirmAction(); });
     $('dashSignOut').addEventListener('click', () => RC.signOut());
+    $('dashSignOutAll').addEventListener('click', () => openConfirm('SIGN OUT EVERYWHERE?', ['Every browser and device signed in to this account is signed out, including this one.', 'Your listing stays as it is.'], 'Sign out everywhere', async () => {
+      const r = await api('/api/auth/signout-all', { method: 'POST', body: {} });
+      if (!r.ok) return toast(errorText(r.json), 'error');
+      location.href = RC.url('/');
+    }));
     $('dashDeleteAccount').addEventListener('click', () => openConfirm('DELETE YOUR ACCOUNT?', ['Your account, listing, reports and reward notes are deleted.', 'This can\'t be undone.', 'You can sign up again later with Google.'], 'Delete account', async () => {
       const r = await api('/api/me', { method: 'DELETE' });
       if (!r.ok) return toast(errorText(r.json), 'error');
-      RC.clearSession();
       location.href = RC.url('/?account=deleted');
     }));
     load();
