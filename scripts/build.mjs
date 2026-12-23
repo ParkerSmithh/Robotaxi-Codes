@@ -54,8 +54,8 @@ const ACCOUNT = WORKER ? '' : WORKER_ORIGIN;       // where account pages live; 
 const ACCOUNT_PAGES = ['signin', 'dashboard', 'admin', 'submit'];
 const REPO = `https://github.com/${config.repo}`;
 const CONTACT = config.contactEmail
-  ? `<a href="mailto:${config.contactEmail}">${config.contactEmail}</a>`
-  : `a <a href="${REPO}/issues/new">GitHub issue on the Robotaxi Codes repository</a> (don't include personal details in a public issue; ask for a private contact instead)`;
+  ? `at <a href="mailto:${config.contactEmail}">${config.contactEmail}</a>`
+  : `through a <a href="${REPO}/issues/new">GitHub issue on the Robotaxi Codes repository</a> (don't include personal details in a public issue; ask for a private contact instead)`;
 const read = p => readFileSync(join(ROOT, p), 'utf8');
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 

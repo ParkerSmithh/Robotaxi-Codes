@@ -96,6 +96,12 @@ check('privacy policy no longer describes browser-storage tokens', !/local stora
 check('privacy policy makes no claims the code does not support', !/30 days|never stored|GDPR|CCPA|certif/i.test(privacy));
 check('terms cover auto-publishing, monthly reset and Tesla independence', ['published automatically', 'America/Chicago', 'not affiliated with'].every(k => pagesHtml['terms.html'].includes(k)));
 check('no unexpanded legacy links to the old repo name', !/Robotaxi-Codes\//.test(all));
+// Contact: the configured email (or the GitHub-issue fallback) on both copies.
+for (const [label, dir] of [['pages', P], ['worker', W]]) for (const f of ['privacy.html', 'terms.html']) {
+  const h = readFileSync(dir(f), 'utf8');
+  const want = config.contactEmail ? `contact us at <a href="mailto:${config.contactEmail}">${config.contactEmail}</a>` : `contact us through a <a href="https://github.com/${config.repo}/issues/new">`;
+  check(`${label} ${f}: contact line`, h.includes(want) && !h.includes('{{contact}}'));
+}
 
 console.log('\n# Sitemap, robots and manifest (Pages)');
 const sitemap = readFileSync(P('sitemap.xml'), 'utf8');
