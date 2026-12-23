@@ -223,7 +223,8 @@ try {
     check('edit: an invalid link is refused with a message', (await text(page, '#linkError')).length > 5);
     await page.fill('#linkInput', `https://${TEST_RULE}/RIDER100`);
     await page.locator('#linkSubmit').click();
-    await page.waitForSelector('#linkError:not(.hidden)');
+    // The previous error is still on screen; wait for the new one.
+    await page.waitForFunction(() => /already|listed|duplicate/i.test(document.querySelector('#linkError').innerText), null, { timeout: 10000 }).catch(() => {});
     check('edit: another account\'s link is refused as a duplicate', /already|listed|duplicate/i.test(await text(page, '#linkError')), await text(page, '#linkError'));
     await page.fill('#linkInput', `https://${TEST_RULE}/JORDAN43`);
     await page.locator('#linkSubmit').click();
