@@ -33,10 +33,11 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=
 function buildSite(site, api) {
   const out = mkdtempSync(join(tmpdir(), 'rc-site-'));
   execFileSync(process.execPath, [join(ROOT, 'scripts', 'build.mjs'), '--out', out, '--site', site, '--api', api, '--no-css'], { cwd: ROOT, stdio: 'ignore' });
-  const css = join(ROOT, 'dist', 'css', 'site.css');
-  if (!existsSync(css)) throw new Error('Run npm run build first: the browser tests reuse dist/css/site.css.');
+  const css = join(ROOT, 'dist', 'css');
+  const files = ['site.css', 'tw.css'];
+  if (!files.every(n => existsSync(join(css, n)))) throw new Error('Run npm run build first: the browser tests reuse the compiled CSS in dist/css/.');
   mkdirSync(join(out, 'css'), { recursive: true });
-  copyFileSync(css, join(out, 'css', 'site.css'));
+  for (const n of files) copyFileSync(join(css, n), join(out, 'css', n));
   return out;
 }
 

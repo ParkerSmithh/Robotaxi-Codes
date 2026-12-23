@@ -134,7 +134,7 @@
 /* ---- Sign in ---- */
 .signin{min-height:100dvh; display:grid; grid-template-columns:1fr 1fr;}
 .signin-photo{position:relative; overflow:hidden; border-right:1px solid rgb(250 224 48 / .15);}
-.signin-photo img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:70% 50%;}
+.signin-photo > img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:70% 50%;}
 .signin-photo::after{content:''; position:absolute; inset:0; background:linear-gradient(to top, #090B0F, rgb(9 11 15 / .3) 50%, rgb(9 11 15 / .55));}
 .signin-photo .brand{position:absolute; top:32px; left:40px; z-index:1;}
 .signin-main{display:flex; flex-direction:column; padding:40px 48px;}
