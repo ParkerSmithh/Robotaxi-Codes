@@ -59,7 +59,7 @@
 .prose-page ul{padding-left:20px; list-style:disc;}
 .prose-page ol{padding-left:20px; list-style:decimal;}
 .prose-page li::marker{color:rgb(var(--gold));}
-.prose-page a{color:rgb(var(--gold)); text-decoration:underline; text-underline-offset:2px;}
+.prose-page a:not(.ref-btn){color:rgb(var(--gold)); text-decoration:underline; text-underline-offset:2px;}
 .prose-page strong{color:rgb(var(--ink));}
 .prose-meta{margin-top:8px; font-size:13px; color:rgb(var(--n-500));}
 .callout{margin-top:24px; padding:18px 20px; border:1px solid rgb(var(--gold) / .3); border-radius:14px; background:radial-gradient(120% 80% at 100% 0%, rgb(var(--gold) / .08), transparent 55%), rgb(var(--surface));}

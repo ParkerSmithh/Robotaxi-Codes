@@ -187,6 +187,20 @@ try {
     }
     await ctx.close();
   }
+  console.log('\n# Buttons keep their own styles everywhere');
+  {
+    const { ctx, page } = await newPage(DESKTOP);
+    for (const path of ['', 'how-it-works', 'submit', 'faq', 'no-such-page']) {
+      await page.goto(openSite.url + path);
+      await settle(page);
+      const bad = await page.evaluate(() => [...document.querySelectorAll('a.ref-btn, button.ref-btn')].filter(b => b.offsetParent).map(b => {
+        const s = getComputedStyle(b);
+        return { text: b.textContent.trim(), gold: b.classList.contains('ref-btn-gold'), color: s.color, underline: s.textDecorationLine };
+      }).filter(b => b.underline.includes('underline') || (b.gold && b.color !== 'rgb(26, 18, 4)')));
+      check(`buttons readable, not underlined: /${path}`, bad.length === 0, bad);
+    }
+    await ctx.close();
+  }
   const bare = await fetch(`${openSite.origin}${BASE}`, { redirect: 'manual' });
   check('base path without slash redirects', bare.status === 301);
 } catch (e) {
