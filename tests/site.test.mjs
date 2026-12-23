@@ -19,10 +19,11 @@ const html = Object.fromEntries(pages.map(f => [f, readFileSync(dist(f), 'utf8')
 console.log('\n# Pages');
 const titles = new Set(), descs = new Set();
 for (const [f, h] of Object.entries(html)) {
-  const title = (h.match(/<title>([^<]*)<\/title>/) || [])[1];
+  const title = (h.match(/<meta property="og:title" content="([^"]*)"/) || [])[1];
   const desc = (h.match(/<meta name="description" content="([^"]*)"/) || [])[1];
   check(`${f}: has a title and description`, !!title && !!desc);
-  check(`${f}: title is unique`, !titles.has(title)); titles.add(title);
+  check(`${f}: tab title is Robotaxi Codes`, h.includes('<title>Robotaxi Codes</title>'));
+  check(`${f}: share title is unique`, !titles.has(title)); titles.add(title);
   check(`${f}: description is unique`, !descs.has(desc)); descs.add(desc);
   check(`${f}: one h1`, (h.match(/<h1[\s>]/g) || []).length === 1);
   check(`${f}: lang, viewport and CSP`, h.includes('<html lang="en"') && h.includes('name="viewport"') && h.includes(`http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self';`));

@@ -102,6 +102,7 @@ const ORG_LD = JSON.stringify({ '@context': 'https://schema.org', '@graph': [
 const text = html => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, "'").trim();
 const faqLd = html => JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: [...html.matchAll(/<details><summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)].map(m => ({ '@type': 'Question', name: text(m[1]), acceptedAnswer: { '@type': 'Answer', text: text(m[2]) } })) }).replace(/</g, '\\u003c');
 
+// Every browser tab reads "Robotaxi Codes"; each page's own title is used for link previews (og/twitter).
 // No inline scripts anywhere; JSON-LD is data, not script.
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'";
 
@@ -112,7 +113,7 @@ function head(m) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="${CSP}">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>${esc(m.title)}</title>
+<title>Robotaxi Codes</title>
 <meta name="description" content="${esc(m.description)}">
 ${index ? `<link rel="canonical" href="${url}">` : '<meta name="robots" content="noindex">'}
 <meta name="theme-color" content="#08090A">
