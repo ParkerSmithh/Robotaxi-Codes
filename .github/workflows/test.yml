@@ -1,6 +1,9 @@
-# Checks pull requests (including edits to data/referrals.json) before they're merged.
+# Tests only. This workflow never deploys and has no Cloudflare credentials.
+# The frontend is published by pages.yml; the Worker is deployed manually (README.md, "Deploying").
 name: Test
 on:
+  push:
+    branches: ['**']
   pull_request:
 permissions:
   contents: read

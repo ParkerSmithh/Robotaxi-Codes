@@ -1,0 +1,69 @@
+// Robotaxi Codes: Cloudflare Worker configuration (BACKEND ONLY).
+//
+// Split hosting:
+//   Frontend  GitHub Pages   https://parkersmithh.github.io/RobotaxiCodes/
+//             (repo ParkerSmithh/RobotaxiCodes, .github/workflows/pages.yml)
+//   Backend   this Worker    https://robotaxi-codes.contactjoeclos.workers.dev
+//             API (/api/*), Google OAuth (/oauth/google/*), /go/:id, cron.
+//
+// Every resource here belongs to Robotaxi Codes only. Nothing points at
+// Cybercab Hunter: no shared Worker, D1, KV, R2, routes, domains, rate
+// limiters, AI bindings or crons.
+//
+//   Worker  robotaxi-codes
+//   D1      robotaxi-codes-db        (WNAM)  binding robotaxi_codes_db
+//   KV      robotaxi-codes-sessions          binding robotaxi_codes_sessions
+//   Cron    0 * * * *  hourly monthly-reset check (America/Chicago months)
+//
+// Secrets (set with `wrangler secret put`, never stored in this file):
+//   GOOGLE_CLIENT_SECRET, ADMIN_EMAILS, TURNSTILE_SECRET_KEY
+// Local development reads overrides from .dev.vars (see .dev.vars.example).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "robotaxi-codes",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+
+  // Served only at https://robotaxi-codes.contactjoeclos.workers.dev. No preview URLs.
+  "workers_dev": true,
+  "preview_urls": false,
+
+  "vars": {
+    "ENVIRONMENT": "production",
+    // The GitHub Pages site, with its base path. Sign-in returns here.
+    "FRONTEND_URL": "https://parkersmithh.github.io/RobotaxiCodes/",
+    // This Worker's public origin. Builds the Google OAuth redirect URI:
+    // https://robotaxi-codes.contactjoeclos.workers.dev/oauth/google/callback
+    "API_URL": "https://robotaxi-codes.contactjoeclos.workers.dev",
+    // Browser origins allowed to call the API (CORS). Exact origins, comma-separated, never "*".
+    "ALLOWED_ORIGINS": "https://parkersmithh.github.io",
+    // Turnstile widget "robotaxi-codes" site key (public). Its secret key is the
+    // TURNSTILE_SECRET_KEY secret; until that is set, publishing stays closed.
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAG-tvshHEE3CHstO",
+    // Google OAuth client ID (public: it appears in every sign-in URL). Its secret
+    // is the GOOGLE_CLIENT_SECRET secret; until that is set, sign-in is unavailable.
+    "GOOGLE_CLIENT_ID": "661535997167-sjnkse72lj4hunf3vrl9triulnulrfd9.apps.googleusercontent.com"
+  },
+
+  "d1_databases": [
+    {
+      "binding": "robotaxi_codes_db",
+      "database_name": "robotaxi-codes-db",
+      "database_id": "0018c924-cf24-4866-80d7-4d7e083aa494",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  "kv_namespaces": [
+    { "binding": "robotaxi_codes_sessions", "id": "12c361a1773845fdb8ac5d71045cc61b" }
+  ],
+
+  "triggers": {
+    "crons": ["0 * * * *"]
+  },
+
+  // Worker logs keep only what the code logs itself (errors by path, cron results;
+  // never tokens, codes or emails). Automatic per-request logs are OFF because they
+  // would record full URLs, including Google's ?code=&state= on the OAuth callback.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
+}

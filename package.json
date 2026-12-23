@@ -4,14 +4,19 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node tests/data.test.mjs && npm run build && node tests/site.test.mjs",
+    "test": "npm run build && node tests/api.test.mjs && node tests/auth.test.mjs && node tests/reset.test.mjs && node tests/site.test.mjs",
     "test:browser": "node tests/e2e/browser.mjs",
-    "preview": "npm run build && node tests/e2e/serve.mjs",
-    "brand:assets": "node scripts/make-brand-assets.mjs"
+    "preview": "npm run build && node tests/e2e/server.mjs",
+    "dev": "wrangler dev",
+    "dev:site": "npm run build && node tests/e2e/server.mjs --site-only --api http://localhost:8787",
+    "db:migrate:local": "wrangler d1 migrations apply robotaxi-codes-db --local",
+    "brand:assets": "node scripts/make-brand-assets.mjs",
+    "check:config": "node scripts/check-config.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.49.0",
-    "tailwindcss": "^3.4.17"
+    "tailwindcss": "^3.4.17",
+    "wrangler": "^4.177.0"
   },
   "engines": {
     "node": ">=22.5"

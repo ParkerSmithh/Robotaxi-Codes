@@ -1,4 +1,7 @@
-# Builds the site (validating data/*.json) and publishes it to GitHub Pages.
+# Builds the frontend and publishes it to GitHub Pages:
+#   https://parkersmithh.github.io/RobotaxiCodes/   (repo ParkerSmithh/RobotaxiCodes)
+# The backend is a separate Cloudflare Worker; this workflow has no Cloudflare
+# credentials and never deploys it (see README.md, "Deploying").
 # One-time setup: repo Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
 name: Deploy to GitHub Pages
 on:
@@ -23,6 +26,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm run check:config
+      - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

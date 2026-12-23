@@ -13,6 +13,18 @@
     </nav>
     <div class="header-actions">
       <a href="/submit" class="ref-btn ref-btn-gold ref-btn-sm header-post">Post Referral</a>
+      <a href="/signin" class="ref-btn ref-btn-ghost ref-btn-sm" id="headerSignIn" data-signin>Sign In</a>
+      <div class="account hidden" id="headerAccount">
+        <button type="button" class="account-btn" id="accountBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="accountMenu" aria-label="Account menu">
+          <span class="account-avatar" id="accountAvatar" aria-hidden="true"></span>
+        </button>
+        <div class="account-menu" id="accountMenu" role="menu" hidden>
+          <p class="account-name" id="accountName"></p>
+          <a role="menuitem" href="/dashboard">Dashboard</a>
+          <a role="menuitem" href="/admin" id="accountAdmin" hidden>Admin</a>
+          <button role="menuitem" type="button" id="accountSignOut">Sign out</button>
+        </div>
+      </div>
       <button id="siteMenuButton" type="button" class="site-menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="siteMenu">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
       </button>

@@ -1,11 +1,13 @@
-// Builds the static site for GitHub Pages into dist/:
+// Builds the GitHub Pages frontend into dist/:
 //   site/pages/*.html + site/partials/*  -> dist/*.html
-//   public/*                             -> dist/* (copied as is)
-//   data/program.json + referrals.json   -> dist/data/directory.json (validated)
+//   public/*                             -> dist/* (JS gets the base path too)
 //   Tailwind + site/css/*                -> dist/css/tw.css, dist/css/site.css
-//   plus sitemap.xml, robots.txt and .nojekyll.
+//   plus sitemap.xml, robots.txt, site.webmanifest and .nojekyll.
 //
-// Options: --out <dir>  --data <dir>  --site <url>  --no-css
+// The backend is a separate Cloudflare Worker (site.config.json apiUrl). Pages
+// read its address and the base path from <meta name="rc-api"> / "rc-base".
+//
+// Options (tests and local previews):  --out <dir>  --site <url>  --api <url>  --no-css
 // Page metadata is a leading comment:
 //   <!--
 //   title: Page title
@@ -13,64 +15,51 @@
 //   path: /faq            (canonical path, without the base path)
 //   nav: faq              (highlighted tab)
 //   index: false          (noindex; default true)
-//   faq: true             (emit FAQPage JSON-LD from the page's <details>)
 //   scripts: directory.js (page scripts after js/site.js)
 //   -->
-// The site origin + base path come from site.config.json (siteUrl), e.g.
-// https://parkersmithh.github.io/Robotaxi-Codes; every root-relative URL in the
-// pages is prefixed with its path (/Robotaxi-Codes).
+// Every root-relative URL ("/x") in pages and scripts gets the base path
+// ("/RobotaxiCodes/x"), so the site works under the GitHub Pages project path.
 
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, rmSync, cpSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readProgram, publicProgram, buildDirectory } from './lib/program.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > -1 ? process.argv[i + 1] : fallback; };
-const OUT = resolve(ROOT, arg('out', 'dist'));
-const DATA = resolve(ROOT, arg('data', 'data'));
 const config = JSON.parse(readFileSync(join(ROOT, 'site.config.json'), 'utf8'));
+const OUT = resolve(ROOT, arg('out', 'dist'));
 const SITE = String(arg('site', config.siteUrl)).replace(/\/$/, '');
+const API = new URL(String(arg('api', config.apiUrl))).origin;
 const BASE = new URL(SITE).pathname.replace(/\/$/, '');
 const REPO = `https://github.com/${config.repo}`;
-const GH = {
-  gh_repo: REPO,
-  gh_referral: `${REPO}/issues/new?template=referral.yml`,
-  gh_change: `${REPO}/issues/new?template=change.yml`,
-  gh_report: `${REPO}/issues/new?template=report.yml`,
-  gh_data: `${REPO}/blob/HEAD/data/referrals.json`
-};
-const CONTACT = config.contactEmail ? `<a href="mailto:${config.contactEmail}">${config.contactEmail}</a>` : `a <a href="${GH.gh_change}">GitHub issue</a>`;
+const CONTACT = config.contactEmail
+  ? `<a href="mailto:${config.contactEmail}">${config.contactEmail}</a>`
+  : `a <a href="${REPO}/issues/new">GitHub issue on the Robotaxi Codes repository</a> (don't include personal details in a public issue; ask for a private contact instead)`;
 const read = p => readFileSync(join(ROOT, p), 'utf8');
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
-// 1. Data: validate first, so a bad entry stops the build before anything is written.
-const program = readProgram(JSON.parse(readFileSync(join(DATA, 'program.json'), 'utf8')));
-const directory = buildDirectory(program.settings, JSON.parse(readFileSync(join(DATA, 'referrals.json'), 'utf8')));
-const problems = [...program.errors, ...directory.errors];
-if (problems.length) {
-  console.error(`\nThe site data has ${problems.length} problem${problems.length > 1 ? 's' : ''}:\n${problems.map(p => `  - ${p}`).join('\n')}\n`);
-  process.exit(1);
-}
-
-// 2. Static files.
+// 1. Static files (scripts get the base path below).
 rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT, { recursive: true });
-cpSync(join(ROOT, 'public'), OUT, { recursive: true });
 mkdirSync(join(OUT, 'css'), { recursive: true });
-mkdirSync(join(OUT, 'data'), { recursive: true });
+cpSync(join(ROOT, 'public'), OUT, { recursive: true });
 writeFileSync(join(OUT, '.nojekyll'), '');
 
-writeFileSync(join(OUT, 'data', 'directory.json'), JSON.stringify({
-  program: publicProgram(program.settings),
-  stats: { listed: directory.listings.length, contributors: directory.contributors },
-  forms: { referral: GH.gh_referral, change: GH.gh_change, report: GH.gh_report },
-  referrals: directory.listings
-}));
+// Root-relative URLs ("/x") get the base path ("/RobotaxiCodes/x"). Applies to
+// href/src/action attributes and srcset lists, in pages and in scripts.
+const withBase = text => text
+  .replace(/(\s(?:href|src|action)=")\/(?!\/)/g, `$1${BASE}/`)
+  .replace(/srcset="([^"]*)"/g, (m, v) => `srcset="${v.replace(/(^|,\s*)\/(?!\/)/g, `$1${BASE}/`)}"`);
+for (const f of readdirSync(join(OUT, 'js'))) writeFileSync(join(OUT, 'js', f), withBase(readFileSync(join(OUT, 'js', f), 'utf8')));
 
-// 3. CSS: Tailwind (content: templates and scripts) and the site stylesheet.
+const manifest = JSON.parse(readFileSync(join(ROOT, 'public', 'site.webmanifest'), 'utf8'));
+manifest.start_url = `${BASE}/`;
+manifest.scope = `${BASE}/`;
+manifest.icons = (manifest.icons || []).map(i => ({ ...i, src: i.src.startsWith('/') ? BASE + i.src : i.src }));
+writeFileSync(join(OUT, 'site.webmanifest'), JSON.stringify(manifest, null, 2));
+
+// 2. CSS: Tailwind (content: templates and scripts) and the site stylesheet.
 if (!process.argv.includes('--no-css')) {
   const cli = join(ROOT, 'node_modules', 'tailwindcss', 'lib', 'cli.js');
   try {
@@ -99,13 +88,24 @@ const ORG_LD = JSON.stringify({ '@context': 'https://schema.org', '@graph': [
   { '@type': 'Organization', '@id': `${SITE}/#org`, name: 'Robotaxi Codes', url: `${SITE}/`, logo: `${SITE}/images/brand/logo-512.png` },
   { '@type': 'WebSite', '@id': `${SITE}/#site`, name: 'Robotaxi Codes', url: `${SITE}/`, publisher: { '@id': `${SITE}/#org` } }
 ] });
-const text = html => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, "'").trim();
-const faqLd = html => JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: [...html.matchAll(/<details><summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)].map(m => ({ '@type': 'Question', name: text(m[1]), acceptedAnswer: { '@type': 'Answer', text: text(m[2]) } })) }).replace(/</g, '\\u003c');
+
+// GitHub Pages can't send headers, so the policy is a <meta> tag. No inline
+// scripts anywhere (JSON-LD is data, not script). The only other origins are
+// the Robotaxi Codes Worker (API) and Cloudflare Turnstile.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://challenges.cloudflare.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https://*.googleusercontent.com",
+  "font-src 'self'",
+  `connect-src 'self' ${API}`,
+  'frame-src https://challenges.cloudflare.com',
+  `form-action 'self' ${API}`,
+  "base-uri 'self'",
+  "object-src 'none'"
+].join('; ');
 
 // Every browser tab reads "Robotaxi Codes"; each page's own title is used for link previews (og/twitter).
-// No inline scripts anywhere; JSON-LD is data, not script.
-const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'";
-
 function head(m) {
   const url = `${SITE}${m.path === '/' ? '/' : m.path}`;
   const index = m.index !== 'false';
@@ -113,9 +113,11 @@ function head(m) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="${CSP}">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="rc-base" content="${esc(BASE)}">
+<meta name="rc-api" content="${esc(API)}">
 <title>Robotaxi Codes</title>
 <meta name="description" content="${esc(m.description)}">
-${index ? `<link rel="canonical" href="${url}">` : '<meta name="robots" content="noindex">'}
+${index ? `<link rel="canonical" href="${url}">` : '<meta name="robots" content="noindex, nofollow">'}
 <meta name="theme-color" content="#08090A">
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="website">
@@ -141,25 +143,19 @@ ${index ? `<link rel="canonical" href="${url}">` : '<meta name="robots" content=
 <script type="application/ld+json">${ORG_LD}</script>`;
 }
 
-// Root-relative URLs ("/x") get the base path ("/Robotaxi-Codes/x").
-const withBase = html => html
-  .replace(/(\s(?:href|src|action)=")\/(?!\/)/g, `$1${BASE}/`)
-  .replace(/srcset="([^"]*)"/g, (m, v) => `srcset="${v.replace(/(^|,\s*)\/(?!\/)/g, `$1${BASE}/`)}"`);
-
+const VARS = { site: SITE, contact: CONTACT, repo: REPO, api: API };
 const pages = readdirSync(join(ROOT, 'site', 'pages')).filter(f => f.endsWith('.html')).sort();
 const sitemap = [];
 for (const file of pages) {
   const { meta: m, body } = meta(read(`site/pages/${file}`));
   if (!m.title || !m.description || !m.path) throw new Error(`${file}: title, description and path are required`);
   const scripts = ['/js/site.js', ...(m.scripts ? m.scripts.split(/\s*,\s*/).map(s => `/js/${s}`) : [])];
-  const vars = { ...GH, site: SITE, contact: CONTACT };
-  let html = body.replace(/\{\{(\w+)\}\}/g, (all, name) => (partials[name] !== undefined ? partials[name] : all));
-  html = html.replace(/\{\{(\w+)\}\}/g, (all, name) => (vars[name] !== undefined ? vars[name] : all));
-  if (/\{\{\w+\}\}/.test(html)) throw new Error(`${file}: unknown placeholder ${html.match(/\{\{\w+\}\}/)[0]}`);
+  let html = body.replace(/\{\{(\w+)\}\}/g, (all, name) => (VARS[name] !== undefined ? VARS[name] : partials[name] !== undefined ? partials[name] : all));
+  if (/\{\{\w+\}\}/.test(html)) throw new Error(`${file}: unknown partial ${html.match(/\{\{\w+\}\}/)[0]}`);
   html = `<!DOCTYPE html>
-<html lang="en" data-nav="${esc(m.nav || '')}" data-base="${esc(BASE)}">
+<html lang="en" data-nav="${esc(m.nav || '')}">
 <head>
-${head(m)}${m.faq === 'true' ? `\n<script type="application/ld+json">${faqLd(html)}</script>` : ''}
+${head(m)}
 </head>
 <body class="${esc(m.bodyClass || '')}">
 <a href="#main" class="skip-link">Skip to content</a>
@@ -177,10 +173,14 @@ writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 ${sitemap.map(p => `  <url><loc>${SITE}${p === '/' ? '/' : p}</loc></url>`).join('\n')}
 </urlset>
 `);
-// Only effective at a domain's root (custom domain); harmless under a project path.
-writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
-writeFileSync(join(OUT, 'site.webmanifest'), readFileSync(join(ROOT, 'public', 'site.webmanifest'), 'utf8').replace(/"(\/[^"]*)"/g, (m, p) => `"${BASE}${p}"`));
+// A project site's robots.txt isn't read by crawlers (only the user site's is),
+// so the private pages also carry noindex. This copy documents the intent.
+writeFileSync(join(OUT, 'robots.txt'), `User-agent: *
+Allow: ${BASE}/
+Disallow: ${BASE}/dashboard
+Disallow: ${BASE}/admin
+Disallow: ${BASE}/signin
 
-const p = publicProgram(program.settings);
-console.log(`Built ${pages.length} pages into ${OUT} for ${SITE}`);
-console.log(`Directory: ${directory.listings.length} active listings from ${directory.contributors} contributors; posting ${p.submissions_open ? 'OPEN' : `closed (${p.closed_because.join(', ')})`}.`);
+Sitemap: ${SITE}/sitemap.xml
+`);
+console.log(`Built ${pages.length} pages into ${OUT} (site ${SITE}, API ${API}).`);

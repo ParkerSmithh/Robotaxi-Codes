@@ -5,18 +5,22 @@ links. It is rebuilt from the Cybercab Hunter referral page (source repository
 `ParkerSmithh/CybercabHunter`, commit `bd62156`). It reuses that code and its
 architecture, but none of Cybercab Hunter's infrastructure, credentials or data.
 
-> **Update, December 22, 2026: moved to GitHub Pages.** The owner chose to host the
-> site on GitHub Pages with no accounts. The Cloudflare Worker, D1/KV, Google sign-in,
-> dashboard and admin described below were removed. Commit `51798fc` keeps them if they're
-> ever wanted again. What replaced them:
+> **Update, December 23, 2026 (branch `cloudflare-worker`).** The site is split-hosted:
+> the pages stay on GitHub Pages at `https://parkersmithh.github.io/RobotaxiCodes/`, and the
+> Worker `robotaxi-codes` (on workers.dev) serves only the API, Google sign-in, `/go/:id` and
+> the cron, using the owner's real resources (`robotaxi-codes-db`, `robotaxi-codes-sessions`).
+> Sections 5 and 6 below are superseded where they differ:
 >
-> - the listings live in `data/referrals.json`, reviewed by a maintainer;
-> - requests come in through GitHub issue forms (post, change, report);
-> - the build enforces the same link rules (official format only, no Tesla vehicle links,
->   no duplicates, one listing per contributor);
-> - the fair rotation runs in the browser.
+> - sign-in hands a one-time code back to the page, which swaps it for a bearer token kept in
+>   localStorage; there are no cross-site cookies, and CORS is an exact allowlist;
+> - one listing per account per America/Chicago month, live as soon as it passes the
+>   automatic checks (no manual approval); the owner can edit or replace it during the month;
+> - an hourly cron deletes last month's listings (`worker/reset.js`);
+> - the link format is the admin-editable template `https://tesla.com/robotaxi/{code}`
+>   (temporary); publishing stays closed in the seed (`submissions_enabled` and
+>   `terms_verified` false).
 >
-> The program details, the posting gates and the design are unchanged. See README.md.
+> See README.md, "Split hosting and sign-in", "Monthly cycle" and "Deploying".
 
 ## 1. What was inspected in Cybercab Hunter
 

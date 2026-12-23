@@ -1,6 +1,7 @@
 {
-  "_note": "siteUrl is the public address including any base path (GitHub Pages project site: https://<user>.github.io/<repo>). With a custom domain, change it to https://<domain>. contactEmail is optional; without it, contact goes through GitHub issues.",
-  "siteUrl": "https://parkersmithh.github.io/Robotaxi-Codes",
-  "repo": "ParkerSmithh/Robotaxi-Codes",
+  "_note": "siteUrl: the public GitHub Pages site including its base path (repo ParkerSmithh/RobotaxiCodes). apiUrl: the Cloudflare Worker that serves /api, /oauth and /go. contactEmail: optional privacy contact shown on the Privacy Policy and Terms; when empty, contact goes through GitHub issues on repo.",
+  "siteUrl": "https://parkersmithh.github.io/RobotaxiCodes",
+  "apiUrl": "https://robotaxi-codes.contactjoeclos.workers.dev",
+  "repo": "ParkerSmithh/RobotaxiCodes",
   "contactEmail": ""
 }

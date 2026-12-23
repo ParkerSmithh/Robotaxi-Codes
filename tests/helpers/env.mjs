@@ -1,0 +1,47 @@
+// A fully wired, isolated test environment: real-SQL D1 (node:sqlite with the
+// project's migrations), fake KV and ASSETS. Nothing touches any real resource.
+import { createTestD1, fakeKV } from './d1-sqlite.mjs';
+import { createSession, rankFor } from '../../worker/auth.js';
+import worker from '../../worker/index.js';
+
+// The Worker (API) and the frontend are on different sites, as in production.
+export const ORIGIN = 'https://robotaxi-codes.test';
+export const FRONTEND = 'https://pages.test/RobotaxiCodes/';
+export const FRONT_ORIGIN = 'https://pages.test';
+
+export async function makeEnv({ users = [], admins = [] } = {}) {
+  const d1 = createTestD1();
+  const env = { robotaxi_codes_db: d1, robotaxi_codes_sessions: fakeKV(), API_URL: ORIGIN, FRONTEND_URL: FRONTEND, ALLOWED_ORIGINS: FRONT_ORIGIN, ENVIRONMENT: 'test' };
+  const cookies = {};
+  for (const id of [...users, ...admins]) {
+    d1.prepare(`INSERT INTO users (id, google_sub, email, google_name, display_name, role, rank_key) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, 'sub-' + id, id.slice(0, 8) + '@example.com', 'Name ' + id.slice(0, 4), 'Rider ' + id.slice(0, 4), admins.includes(id) ? 'admin' : 'user', await rankFor(id))._exec();
+    cookies[id] = await createSession(env, id);
+  }
+  // A browser call from the frontend: Origin is the Pages site, the session is a bearer token.
+  async function call(method, path, { as, body, origin = FRONT_ORIGIN, headers = {} } = {}) {
+    const h = { ...headers };
+    if (as) h.Authorization = `Bearer ${cookies[as]}`;
+    if (origin) h.Origin = origin;
+    if (body !== undefined) h['Content-Type'] = 'application/json';
+    const r = await worker.fetch(new Request(ORIGIN + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' }), env, { waitUntil() {} });
+    let json = null;
+    const text = await r.text();
+    try { json = JSON.parse(text); } catch (e) { json = null; }
+    return { status: r.status, json, text, headers: r.headers };
+  }
+  return { env, d1, cookies, call };
+}
+
+export function makeCheck() {
+  const t = { pass: 0, fail: 0 };
+  t.check = (label, ok, extra) => {
+    if (ok) { t.pass++; console.log(`  ok - ${label}`); }
+    else { t.fail++; console.log(`  FAIL - ${label}${extra !== undefined ? ' :: ' + JSON.stringify(extra) : ''}`); }
+  };
+  t.finish = () => { console.log(`\n${t.pass} passed, ${t.fail} failed`); if (t.fail) process.exit(1); };
+  return t;
+}
+
+// Test-only uuids.
+export const uid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
