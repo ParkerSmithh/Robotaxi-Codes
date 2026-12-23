@@ -1,0 +1,77 @@
+// Robotaxi Codes: Cloudflare Worker configuration.
+//
+// Every resource here is NEW and belongs to Robotaxi Codes only. Nothing points
+// at Cybercab Hunter's Worker, D1, KV, R2, routes or domains.
+//
+// Before the first deploy (see README.md, "Deploying"):
+//   1. npx wrangler d1 create robotaxi-codes-db          -> paste database_id below
+//   2. npx wrangler kv namespace create robotaxi-codes-sessions -> paste id below
+//   3. Create a Turnstile widget named robotaxi-codes      -> TURNSTILE_SITE_KEY below
+//   4. Set secrets: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ADMIN_EMAILS, TURNSTILE_SECRET_KEY
+//   5. Replace SITE_URL with the real domain, then add a route or custom domain.
+// The REPLACE_WITH_* placeholders make `wrangler deploy` fail until this is done.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "robotaxi-codes",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*", "/oauth/*", "/go/*", "/dashboard", "/dashboard.html", "/admin", "/admin.html"]
+  },
+
+  "vars": {
+    "ENVIRONMENT": "production",
+    "SITE_URL": "https://REPLACE_WITH_DOMAIN",
+    "TURNSTILE_SITE_KEY": ""
+  },
+
+  "d1_databases": [
+    { "binding": "DB", "database_name": "robotaxi-codes-db", "database_id": "REPLACE_WITH_D1_DATABASE_ID", "migrations_dir": "migrations" }
+  ],
+
+  "kv_namespaces": [
+    { "binding": "SESSIONS", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }
+  ],
+
+  // No routes yet. After approval, add for example:
+  // "routes": [{ "pattern": "robotaxicodes.com", "custom_domain": true }],
+
+  "observability": { "enabled": true },
+
+  "env": {
+    // Isolated staging copy: its own Worker, D1 and KV.
+    "staging": {
+      "name": "robotaxi-codes-staging",
+      "workers_dev": true,
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "SITE_URL": "https://robotaxi-codes-staging.REPLACE_WITH_ACCOUNT_SUBDOMAIN.workers.dev",
+        "TURNSTILE_SITE_KEY": ""
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "robotaxi-codes-db-staging", "database_id": "REPLACE_WITH_STAGING_D1_DATABASE_ID", "migrations_dir": "migrations" }
+      ],
+      "kv_namespaces": [
+        { "binding": "SESSIONS", "id": "REPLACE_WITH_STAGING_KV_NAMESPACE_ID" }
+      ]
+    },
+    // `npm run dev`: local-only storage under .wrangler/ (never remote).
+    "local": {
+      "name": "robotaxi-codes-local",
+      "vars": { "ENVIRONMENT": "development", "SITE_URL": "http://localhost:8787", "TURNSTILE_SITE_KEY": "" },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "robotaxi-codes-db-local", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+      ],
+      "kv_namespaces": [
+        { "binding": "SESSIONS", "id": "00000000000000000000000000000000" }
+      ]
+    }
+  }
+}

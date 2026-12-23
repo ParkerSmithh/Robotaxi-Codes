@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Robotaxi Codes">
+  <defs>
+    <linearGradient id="rc-g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFEE6B"/>
+      <stop offset=".55" stop-color="#FAE030"/>
+      <stop offset="1" stop-color="#D9B90A"/>
+    </linearGradient>
+    <mask id="rc-m">
+      <rect width="64" height="64" fill="#fff"/>
+      <circle cx="32" cy="2.6" r="5.2" fill="#000"/>
+      <circle cx="32" cy="61.4" r="5.2" fill="#000"/>
+    </mask>
+  </defs>
+  <rect x="10" y="10" width="44" height="44" rx="9" transform="rotate(45 32 32)" fill="url(#rc-g)" mask="url(#rc-m)"/>
+  <path d="M20.5 22.5 30 32l-9.5 9.5" fill="none" stroke="#0B0C0E" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 22.5 41.5 32 32 41.5" fill="none" stroke="#0B0C0E" stroke-opacity=".42" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

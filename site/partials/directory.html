@@ -1,0 +1,61 @@
+<section class="ref-wrap ref-grid">
+  <section class="ref-directory" id="refDirectory" aria-labelledby="refDirTitle">
+    <div class="ref-dir-head">
+      <div>
+        <h2 class="ref-h2" id="refDirTitle">COMMUNITY REFERRALS</h2>
+        <p class="ref-dir-meta" id="refDirMeta"><strong data-prog="active">0</strong> active listings from <strong data-prog="contributors">0</strong> contributors</p>
+      </div>
+      <div class="ref-controls">
+        <div class="ref-seg" role="group" aria-label="Sort referrals">
+          <button type="button" data-sort="recommended" aria-pressed="true">Recommended</button>
+          <button type="button" data-sort="newest" aria-pressed="false">Newest</button>
+          <button type="button" data-sort="random" aria-pressed="false">Random</button>
+        </div>
+      </div>
+    </div>
+    <p class="ref-disclosure">Contributors may receive ride credits when their referral links are used. A listing has only passed Robotaxi Codes' format check; Tesla hasn't verified it, and a link may not work. Copies and opens are not tracked or counted as referrals.</p>
+    <div id="refNotice"></div>
+    <div class="ref-cards" id="refCards" aria-live="polite"></div>
+    <div class="ref-empty hidden" id="refEmpty"></div>
+    <div class="ref-more">
+      <button type="button" class="ref-btn ref-btn-ghost hidden" id="refMore">Load more</button>
+    </div>
+  </section>
+  <aside class="ref-panel ref-mine" id="refMine" aria-labelledby="refMineTitle">
+    <div class="ref-panel-head">
+      <h2 class="ref-h2" id="refMineTitle">POST YOUR REFERRAL</h2>
+      <span class="ref-chip hidden" id="refMineStatus"></span>
+    </div>
+    <div id="refMineBody">
+      <p class="ref-muted">Share your Tesla Robotaxi referral link with riders looking for one. Sign in with Google to post.</p>
+      <div class="ref-actions"><a class="ref-btn ref-btn-gold" href="/signin?returnTo=%2Fsubmit">Sign in to post</a></div>
+    </div>
+    <button type="button" class="ref-btn ref-btn-ghost ref-random" id="refRandom">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z"/><path d="M8.5 8.5v.01"/><path d="M15.5 15.5v.01"/><path d="M15.5 8.5v.01"/><path d="M8.5 15.5v.01"/><path d="M12 12v.01"/></svg>
+      Get random referral
+    </button>
+  </aside>
+</section>
+
+<dialog class="ref-dialog" id="refReportDialog" aria-labelledby="refReportTitle">
+  <form method="dialog" id="refReportForm" novalidate>
+    <h2 class="ref-h2" id="refReportTitle">REPORT THIS REFERRAL</h2>
+    <p class="ref-muted">Reports go to the Robotaxi Codes moderators. The contributor isn't told who reported.</p>
+    <fieldset class="ref-reasons">
+      <legend class="sr-only">Reason</legend>
+      <label><input type="radio" name="reason" value="not_working"> Link doesn't work</label>
+      <label><input type="radio" name="reason" value="not_robotaxi"> Not a Robotaxi ride referral</label>
+      <label><input type="radio" name="reason" value="suspicious"> Suspicious or unsafe link</label>
+      <label><input type="radio" name="reason" value="spam"> Spam</label>
+      <label><input type="radio" name="reason" value="duplicate"> Duplicate</label>
+      <label><input type="radio" name="reason" value="other"> Other</label>
+    </fieldset>
+    <label class="ref-field"><span>Details (optional)</span><textarea id="refReportDetails" maxlength="500" rows="3"></textarea></label>
+    <div class="turnstile-box" id="refReportTurnstile"></div>
+    <p class="ref-form-error hidden" id="refReportError" role="alert"></p>
+    <div class="ref-actions">
+      <button type="button" class="ref-btn ref-btn-ghost" data-close>Cancel</button>
+      <button type="submit" class="ref-btn ref-btn-gold" id="refReportSubmit">Send report</button>
+    </div>
+  </form>
+</dialog>

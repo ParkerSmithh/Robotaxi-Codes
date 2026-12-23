@@ -1,0 +1,101 @@
+<!--
+title: Admin | Robotaxi Codes
+description: Robotaxi Codes administration.
+path: /admin
+index: false
+nav: admin
+scripts: admin.js
+-->
+{{header}}
+<main id="main" tabindex="-1" class="ref-page">
+  <div class="ref-wrap" style="padding-top:40px">
+    <p class="ref-eyebrow">Robotaxi Codes</p>
+    <h1 class="dash-title" style="margin-top:6px">Admin</h1>
+    <div class="tabs" role="tablist" aria-label="Admin sections">
+      <button type="button" role="tab" aria-selected="true" aria-controls="tab-overview" id="t-overview" data-tab="overview">Overview</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-reports" id="t-reports" data-tab="reports">Reports<span class="badge hidden" id="reportsBadge"></span></button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-listings" id="t-listings" data-tab="listings">Listings</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-users" id="t-users" data-tab="users">Users</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-duplicates" id="t-duplicates" data-tab="duplicates">Duplicates</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-settings" id="t-settings" data-tab="settings">Program settings</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-audit" id="t-audit" data-tab="audit">Audit log</button>
+    </div>
+
+    <section role="tabpanel" id="tab-overview" aria-labelledby="t-overview">
+      <div class="stat-grid" id="ovStats"></div>
+      <div class="panel" style="margin-top:16px"><h2 class="ref-h2">PUBLIC SUBMISSIONS</h2><div id="ovGates"></div></div>
+      <div class="panel"><h2 class="ref-h2">RECENT MODERATION</h2><div id="ovAudit"></div></div>
+    </section>
+
+    <section role="tabpanel" id="tab-reports" aria-labelledby="t-reports" hidden><div id="reportsList"></div></section>
+
+    <section role="tabpanel" id="tab-listings" aria-labelledby="t-listings" hidden>
+      <div class="toolbar">
+        <div class="ref-seg" role="group" aria-label="Listing status">
+          <button type="button" data-view="active" aria-pressed="true">Active</button>
+          <button type="button" data-view="paused" aria-pressed="false">Paused</button>
+          <button type="button" data-view="ended" aria-pressed="false">Ended</button>
+        </div>
+        <input type="search" id="listingSearch" placeholder="Search link, email or name" aria-label="Search listings">
+      </div>
+      <div id="listingsList"></div>
+    </section>
+
+    <section role="tabpanel" id="tab-users" aria-labelledby="t-users" hidden>
+      <div class="toolbar"><input type="search" id="userSearch" placeholder="Search email or name" aria-label="Search users"></div>
+      <div id="usersList"></div>
+    </section>
+
+    <section role="tabpanel" id="tab-duplicates" aria-labelledby="t-duplicates" hidden>
+      <p class="ref-muted" style="margin-top:16px">Exact duplicate links can't be listed twice (the database refuses them). This shows what that can't catch: links with the same address but different parameters, and accounts that post and delete repeatedly.</p>
+      <div id="dupList"></div>
+    </section>
+
+    <section role="tabpanel" id="tab-settings" aria-labelledby="t-settings" hidden>
+      <form id="settingsForm" class="panel" style="margin-top:16px" novalidate>
+        <h2 class="ref-h2">TESLA PROGRAM</h2>
+        <div class="settings-grid">
+          <label class="ref-field"><span>Program status</span><select name="status"><option value="live">Live</option><option value="paused">Paused</option><option value="ended">Ended</option></select></label>
+          <label class="ref-field"><span>Last verified</span><input type="date" name="last_verified"></label>
+          <label class="ref-field"><span>Reward per qualifying referral ($)</span><input type="number" min="0" step="0.01" name="reward_amount"></label>
+          <label class="ref-field"><span>Monthly referral limit</span><input type="number" min="0" step="1" name="monthly_limit"></label>
+          <label class="ref-field"><span>Maximum monthly credits ($)</span><input type="number" min="0" step="0.01" name="monthly_max"></label>
+          <label class="ref-field"><span>New-rider reward <small class="hint">(leave empty unless Tesla confirms one)</small></span><input name="new_rider_reward" maxlength="80"></label>
+          <label class="ref-field span-2"><span>Offer text (as Tesla words it)</span><input name="offer_text" maxlength="300"></label>
+          <label class="ref-field"><span>Where riders find it</span><input name="where_to_find" maxlength="120"></label>
+          <label class="ref-field"><span>Official Robotaxi terms URL</span><input name="terms_url" type="url" placeholder="https://"></label>
+          <label class="ref-field span-2"><span>Official sources <small class="hint">(one per line: Label | https://…)</small></span><textarea name="sources" rows="3"></textarea></label>
+          <label class="ref-field span-2"><span>Announcement banner <small class="hint">(empty = none)</small></span><textarea name="announcement" rows="2" maxlength="400"></textarea></label>
+        </div>
+        <h2 class="ref-h2" style="margin-top:28px">REFERRAL LINKS</h2>
+        <div class="settings-grid">
+          <label class="ref-field"><span>Allowed link rules <small class="hint">(one per line: host or host/path-prefix; * = one path segment)</small></span><textarea name="allowed_link_rules" rows="4" placeholder="example: tesla.com/robotaxi/referral"></textarea></label>
+          <label class="ref-field"><span>Blocked link rules <small class="hint">(Tesla vehicle referral formats)</small></span><textarea name="blocked_link_rules" rows="4"></textarea></label>
+          <label class="ref-field"><span>Hide listings not confirmed for (days, 0 = never)</span><input type="number" min="0" step="1" name="stale_after_days"></label>
+        </div>
+        <h2 class="ref-h2" style="margin-top:28px">PUBLIC SUBMISSIONS</h2>
+        <label class="check"><input type="checkbox" name="terms_verified"> <span>I've checked Tesla's official Robotaxi referral terms, and public sharing of referral links is allowed.</span></label>
+        <label class="check"><input type="checkbox" name="submissions_enabled"> <span>Allow signed-in users to publish referral links.</span></label>
+        <div id="settingsGates"></div>
+        <p class="ref-form-error hidden" id="settingsError" role="alert"></p>
+        <div class="ref-actions"><button type="submit" class="ref-btn ref-btn-gold">Save settings</button><span class="ref-dates" id="settingsMeta"></span></div>
+      </form>
+    </section>
+
+    <section role="tabpanel" id="tab-audit" aria-labelledby="t-audit" hidden><div id="auditList"></div></section>
+  </div>
+
+  <dialog class="ref-dialog" id="reasonDialog" aria-labelledby="reasonTitle">
+    <form method="dialog" id="reasonForm" novalidate>
+      <h2 class="ref-h2" id="reasonTitle"></h2>
+      <p class="ref-muted" id="reasonHelp"></p>
+      <label class="ref-field"><span>Reason (kept in the audit log)</span><textarea id="reasonInput" rows="3" maxlength="300"></textarea></label>
+      <p class="ref-form-error hidden" id="reasonError" role="alert"></p>
+      <div class="ref-actions">
+        <button type="button" class="ref-btn ref-btn-ghost" data-close>Cancel</button>
+        <button type="submit" class="ref-btn ref-btn-danger" id="reasonGo">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+</main>
+{{footer}}

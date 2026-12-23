@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en" data-nav="admin">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Admin | Robotaxi Codes</title>
+<meta name="description" content="Robotaxi Codes administration.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#08090A">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Robotaxi Codes">
+<meta property="og:title" content="Admin | Robotaxi Codes">
+<meta property="og:description" content="Robotaxi Codes administration.">
+<meta property="og:url" content="https://robotaxicodes.com/admin">
+<meta property="og:image" content="https://robotaxicodes.com/images/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Robotaxi Codes: community Tesla Robotaxi referral links">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Admin | Robotaxi Codes">
+<meta name="twitter:description" content="Robotaxi Codes administration.">
+<meta name="twitter:image" content="https://robotaxicodes.com/images/og-image.jpg">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/images/brand/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preload" href="/fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/tw.css?v=7afb2e9199">
+<link rel="stylesheet" href="/css/site.css?v=78efabb363">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://robotaxicodes.com/#org","name":"Robotaxi Codes","url":"https://robotaxicodes.com/","logo":"https://robotaxicodes.com/images/brand/logo-512.png"},{"@type":"WebSite","@id":"https://robotaxicodes.com/#site","name":"Robotaxi Codes","url":"https://robotaxicodes.com/","publisher":{"@id":"https://robotaxicodes.com/#org"}}]}</script>
+</head>
+<body class="">
+<a href="#main" class="skip-link">Skip to content</a>
+<header class="site-header glass" id="siteHeader">
+  <div class="site-header-inner">
+    <a href="/" class="brand" aria-label="Robotaxi Codes home">
+      <img src="/images/brand/logo.svg" alt="" width="40" height="40" class="brand-mark">
+      <span class="brand-word"><span class="brand-a">Robotaxi</span><span class="brand-b">Codes</span></span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/" data-nav="home">Home</a>
+      <a href="/referrals" data-nav="referrals">Referrals</a>
+      <a href="/how-it-works" data-nav="how">How It Works</a>
+      <a href="/faq" data-nav="faq">FAQ</a>
+      <span class="nav-indicator" id="navIndicator" aria-hidden="true"></span>
+    </nav>
+    <div class="header-actions">
+      <a href="/submit" class="ref-btn ref-btn-gold ref-btn-sm header-post">Post Referral</a>
+      <a href="/signin" class="ref-btn ref-btn-ghost ref-btn-sm" id="headerSignIn" data-signin>Sign In</a>
+      <div class="account hidden" id="headerAccount">
+        <button type="button" class="account-btn" id="accountBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="accountMenu" aria-label="Account menu">
+          <span class="account-avatar" id="accountAvatar" aria-hidden="true"></span>
+        </button>
+        <div class="account-menu" id="accountMenu" role="menu" hidden>
+          <p class="account-name" id="accountName"></p>
+          <a role="menuitem" href="/dashboard">Dashboard</a>
+          <a role="menuitem" href="/admin" id="accountAdmin" hidden>Admin</a>
+          <button role="menuitem" type="button" id="accountSignOut">Sign out</button>
+        </div>
+      </div>
+      <button id="siteMenuButton" type="button" class="site-menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="siteMenu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
+      </button>
+    </div>
+  </div>
+  <nav class="site-menu" id="siteMenu" aria-label="Primary">
+    <a href="/" data-nav="home">Home</a>
+    <a href="/referrals" data-nav="referrals">Referrals</a>
+    <a href="/how-it-works" data-nav="how">How It Works</a>
+    <a href="/faq" data-nav="faq">FAQ</a>
+    <a href="/submit" data-nav="submit">Post Referral</a>
+  </nav>
+</header>
+
+<nav id="mobileBottomNav" class="glass" aria-label="Primary">
+  <a href="/" data-nav="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l-2 0l9 -9l9 9l-2 0"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"/><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"/></svg><span>Home</span></a>
+  <a href="/referrals" data-nav="referrals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1z"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0 -5a4.8 8 0 0 1 4.5 5a4.8 8 0 0 1 4.5 -5a2.5 2.5 0 0 1 0 5"/></svg><span>Referrals</span></a>
+  <a href="/submit" data-nav="submit" class="is-post"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg><span>Post</span></a>
+  <a href="/how-it-works" data-nav="how"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16"/><path d="M4 15l4 -6l4 2l4 -5l4 4"/></svg><span>How</span></a>
+  <a href="/faq" data-nav="faq"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M12 17v.01"/><path d="M12 13.5a1.5 1.5 0 0 1 1 -1.5a2.6 2.6 0 1 0 -3 -4"/></svg><span>FAQ</span></a>
+</nav>
+
+<main id="main" tabindex="-1" class="ref-page">
+  <div class="ref-wrap" style="padding-top:40px">
+    <p class="ref-eyebrow">Robotaxi Codes</p>
+    <h1 class="dash-title" style="margin-top:6px">Admin</h1>
+    <div class="tabs" role="tablist" aria-label="Admin sections">
+      <button type="button" role="tab" aria-selected="true" aria-controls="tab-overview" id="t-overview" data-tab="overview">Overview</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-reports" id="t-reports" data-tab="reports">Reports<span class="badge hidden" id="reportsBadge"></span></button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-listings" id="t-listings" data-tab="listings">Listings</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-users" id="t-users" data-tab="users">Users</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-duplicates" id="t-duplicates" data-tab="duplicates">Duplicates</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-settings" id="t-settings" data-tab="settings">Program settings</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="tab-audit" id="t-audit" data-tab="audit">Audit log</button>
+    </div>
+
+    <section role="tabpanel" id="tab-overview" aria-labelledby="t-overview">
+      <div class="stat-grid" id="ovStats"></div>
+      <div class="panel" style="margin-top:16px"><h2 class="ref-h2">PUBLIC SUBMISSIONS</h2><div id="ovGates"></div></div>
+      <div class="panel"><h2 class="ref-h2">RECENT MODERATION</h2><div id="ovAudit"></div></div>
+    </section>
+
+    <section role="tabpanel" id="tab-reports" aria-labelledby="t-reports" hidden><div id="reportsList"></div></section>
+
+    <section role="tabpanel" id="tab-listings" aria-labelledby="t-listings" hidden>
+      <div class="toolbar">
+        <div class="ref-seg" role="group" aria-label="Listing status">
+          <button type="button" data-view="active" aria-pressed="true">Active</button>
+          <button type="button" data-view="paused" aria-pressed="false">Paused</button>
+          <button type="button" data-view="ended" aria-pressed="false">Ended</button>
+        </div>
+        <input type="search" id="listingSearch" placeholder="Search link, email or name" aria-label="Search listings">
+      </div>
+      <div id="listingsList"></div>
+    </section>
+
+    <section role="tabpanel" id="tab-users" aria-labelledby="t-users" hidden>
+      <div class="toolbar"><input type="search" id="userSearch" placeholder="Search email or name" aria-label="Search users"></div>
+      <div id="usersList"></div>
+    </section>
+
+    <section role="tabpanel" id="tab-duplicates" aria-labelledby="t-duplicates" hidden>
+      <p class="ref-muted" style="margin-top:16px">Exact duplicate links can't be listed twice (the database refuses them). This shows what that can't catch: links with the same address but different parameters, and accounts that post and delete repeatedly.</p>
+      <div id="dupList"></div>
+    </section>
+
+    <section role="tabpanel" id="tab-settings" aria-labelledby="t-settings" hidden>
+      <form id="settingsForm" class="panel" style="margin-top:16px" novalidate>
+        <h2 class="ref-h2">TESLA PROGRAM</h2>
+        <div class="settings-grid">
+          <label class="ref-field"><span>Program status</span><select name="status"><option value="live">Live</option><option value="paused">Paused</option><option value="ended">Ended</option></select></label>
+          <label class="ref-field"><span>Last verified</span><input type="date" name="last_verified"></label>
+          <label class="ref-field"><span>Reward per qualifying referral ($)</span><input type="number" min="0" step="0.01" name="reward_amount"></label>
+          <label class="ref-field"><span>Monthly referral limit</span><input type="number" min="0" step="1" name="monthly_limit"></label>
+          <label class="ref-field"><span>Maximum monthly credits ($)</span><input type="number" min="0" step="0.01" name="monthly_max"></label>
+          <label class="ref-field"><span>New-rider reward <small class="hint">(leave empty unless Tesla confirms one)</small></span><input name="new_rider_reward" maxlength="80"></label>
+          <label class="ref-field span-2"><span>Offer text (as Tesla words it)</span><input name="offer_text" maxlength="300"></label>
+          <label class="ref-field"><span>Where riders find it</span><input name="where_to_find" maxlength="120"></label>
+          <label class="ref-field"><span>Official Robotaxi terms URL</span><input name="terms_url" type="url" placeholder="https://"></label>
+          <label class="ref-field span-2"><span>Official sources <small class="hint">(one per line: Label | https://…)</small></span><textarea name="sources" rows="3"></textarea></label>
+          <label class="ref-field span-2"><span>Announcement banner <small class="hint">(empty = none)</small></span><textarea name="announcement" rows="2" maxlength="400"></textarea></label>
+        </div>
+        <h2 class="ref-h2" style="margin-top:28px">REFERRAL LINKS</h2>
+        <div class="settings-grid">
+          <label class="ref-field"><span>Allowed link rules <small class="hint">(one per line: host or host/path-prefix; * = one path segment)</small></span><textarea name="allowed_link_rules" rows="4" placeholder="example: tesla.com/robotaxi/referral"></textarea></label>
+          <label class="ref-field"><span>Blocked link rules <small class="hint">(Tesla vehicle referral formats)</small></span><textarea name="blocked_link_rules" rows="4"></textarea></label>
+          <label class="ref-field"><span>Hide listings not confirmed for (days, 0 = never)</span><input type="number" min="0" step="1" name="stale_after_days"></label>
+        </div>
+        <h2 class="ref-h2" style="margin-top:28px">PUBLIC SUBMISSIONS</h2>
+        <label class="check"><input type="checkbox" name="terms_verified"> <span>I've checked Tesla's official Robotaxi referral terms, and public sharing of referral links is allowed.</span></label>
+        <label class="check"><input type="checkbox" name="submissions_enabled"> <span>Allow signed-in users to publish referral links.</span></label>
+        <div id="settingsGates"></div>
+        <p class="ref-form-error hidden" id="settingsError" role="alert"></p>
+        <div class="ref-actions"><button type="submit" class="ref-btn ref-btn-gold">Save settings</button><span class="ref-dates" id="settingsMeta"></span></div>
+      </form>
+    </section>
+
+    <section role="tabpanel" id="tab-audit" aria-labelledby="t-audit" hidden><div id="auditList"></div></section>
+  </div>
+
+  <dialog class="ref-dialog" id="reasonDialog" aria-labelledby="reasonTitle">
+    <form method="dialog" id="reasonForm" novalidate>
+      <h2 class="ref-h2" id="reasonTitle"></h2>
+      <p class="ref-muted" id="reasonHelp"></p>
+      <label class="ref-field"><span>Reason (kept in the audit log)</span><textarea id="reasonInput" rows="3" maxlength="300"></textarea></label>
+      <p class="ref-form-error hidden" id="reasonError" role="alert"></p>
+      <div class="ref-actions">
+        <button type="button" class="ref-btn ref-btn-ghost" data-close>Cancel</button>
+        <button type="submit" class="ref-btn ref-btn-danger" id="reasonGo">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+</main>
+<footer class="site-footer">
+  <div class="site-footer-inner">
+    <div class="footer-brand">
+      <a href="/" class="brand brand--footer" aria-label="Robotaxi Codes home">
+        <img src="/images/brand/logo.svg" alt="" width="34" height="34" class="brand-mark">
+        <span class="brand-word"><span class="brand-a">Robotaxi</span><span class="brand-b">Codes</span></span>
+      </a>
+      <p>Tesla Robotaxi referral links shared by riders, in one fair community directory.</p>
+    </div>
+    <nav aria-label="Footer" class="footer-nav">
+      <div><h2>Directory</h2><a href="/referrals">Referrals</a><a href="/submit">Post a referral</a><a href="/how-it-works">How it works</a><a href="/faq">FAQ</a></div>
+      <div><h2>Account</h2><a href="/signin" data-signin>Sign in</a><a href="/dashboard">Dashboard</a></div>
+      <div><h2>Legal</h2><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+    </nav>
+  </div>
+  <div class="site-footer-legal">
+    <p>Robotaxi Codes is an independent community website. It is not affiliated with, endorsed by or sponsored by Tesla, Inc. Tesla, Robotaxi and Cybercab are trademarks of their owner. Contributors may receive ride credits when their referral links are used. Listings are shared by riders; Robotaxi Codes checks their format, not whether Tesla will honor them.</p>
+    <p>© 2026 Robotaxi Codes</p>
+  </div>
+</footer>
+<script src="/js/site.js?v=245079d176" defer></script>
+<script src="/js/admin.js?v=ea30af618f" defer></script>
+</body>
+</html>
