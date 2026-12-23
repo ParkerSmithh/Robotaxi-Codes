@@ -157,7 +157,7 @@ try {
     await page.goto(realSite.url);
     await page.waitForSelector('#refEmpty:not(.hidden)');
     const txt = await page.locator('body').innerText();
-    check('closed: empty state explains listings open soon', /Community listings open soon/.test(txt));
+    check('closed: empty state explains listings open soon', /COMMUNITY LISTINGS OPEN SOON/.test(txt));
     check('closed: no launch-pending wording', !/awaiting official launch|coming soon|TBD/i.test(txt));
     check('closed: post panel notes new listings aren\'t open yet', /New listings open once/.test(await page.locator('#refMine').innerText()));
     await shot(page, 'desktop-home-closed');

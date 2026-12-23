@@ -83,7 +83,7 @@
     const e = $('refEmpty');
     if (!state.data) e.innerHTML = '<h3>Couldn\'t load referrals</h3><p>Check your connection and reload the page.</p>';
     else if (p.status === 'ended') e.innerHTML = EMPTY_ART() + '<h3>Tesla\'s Robotaxi referral program has ended</h3><p>Referral listings are closed.</p>';
-    else if (!p.submissions_open) e.innerHTML = EMPTY_ART() + '<h3>Community listings open soon</h3><p>Tesla\'s Robotaxi referral program is live in the Robotaxi app. Riders can share their links here as soon as Tesla\'s official referral link format is confirmed.</p>';
+    else if (!p.submissions_open) e.innerHTML = EMPTY_ART() + '<h3>COMMUNITY LISTINGS OPEN SOON</h3><p>Tesla\'s Robotaxi referral program is live in the Robotaxi app. Riders can share their links here as soon as Tesla\'s official referral link format is confirmed.</p>';
     else e.innerHTML = EMPTY_ART() + `<h3>No referrals listed yet</h3><p>Be the first to share your Robotaxi referral link.</p><div class="ref-actions" style="justify-content:center"><a class="ref-btn ref-btn-gold" href="${url('/submit')}">Post your referral</a></div>`;
     e.classList.remove('hidden');
   }
