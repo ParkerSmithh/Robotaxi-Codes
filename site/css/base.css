@@ -2,7 +2,7 @@
    components. From the source project's style.css / site-nav.css / brand-type.css,
    dark theme only. Built into public/css/site.css with the referral page styles
    (scripts/build-css in scripts/build.mjs). See DESIGN.md. */
-@font-face{font-family:'Inter'; src:url(/fonts/inter-latin-wght.woff2) format('woff2'); font-weight:100 900; font-display:swap;}
+@font-face{font-family:'Inter'; src:url(../fonts/inter-latin-wght.woff2) format('woff2'); font-weight:100 900; font-display:swap;}
 :root{
   --bg:8 9 10; --surface:15 16 17; --surface-2:22 23 24; --ink:247 248 248;
   --n-300:208 214 224; --n-400:138 143 152; --n-500:126 131 140; --n-700:56 59 63; --n-800:35 37 42;

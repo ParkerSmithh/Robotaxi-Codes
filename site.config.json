@@ -1,5 +1,6 @@
 {
-  "siteUrl": "https://robotaxicodes.com",
-  "_note": "PLACEHOLDERS: siteUrl is the production origin for canonical URLs, Open Graph and the sitemap; contactEmail appears on the Privacy Policy. Set both before deploying, then npm run build.",
+  "_note": "siteUrl is the public address including any base path (GitHub Pages project site: https://<user>.github.io/<repo>). With a custom domain, change it to https://<domain>. contactEmail is optional; without it, contact goes through GitHub issues.",
+  "siteUrl": "https://parkersmithh.github.io/Robotaxi-Codes",
+  "repo": "ParkerSmithh/Robotaxi-Codes",
   "contactEmail": ""
 }

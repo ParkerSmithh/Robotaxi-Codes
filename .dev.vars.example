@@ -1,9 +1,0 @@
-# Copy to .dev.vars for `npm run dev` (never commit .dev.vars).
-# Use a separate Google OAuth client for Robotaxi Codes (never Cybercab Hunter's).
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-# Comma-separated Google account emails that become admins on sign-in.
-ADMIN_EMAILS=
-# Optional locally (verification is skipped outside production when empty).
-# Cloudflare test secret that always passes: 1x0000000000000000000000000000000AA
-TURNSTILE_SECRET_KEY=

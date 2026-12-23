@@ -1,0 +1,36 @@
+name: Post my Robotaxi referral
+description: Ask to list your Tesla Robotaxi referral link on Robotaxi Codes.
+title: "Referral: "
+labels: ["new referral"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing! A person reviews every request before it's listed.
+        **This issue is public:** your GitHub username and your link are visible here, even if you choose to be anonymous on the site.
+  - type: input
+    id: link
+    attributes:
+      label: Referral link
+      description: Copy it from the Robotaxi app ("Take a Ride to Share a Ride"). Tesla vehicle referral links (tesla.com/referral, ts.la) aren't accepted.
+      placeholder: https://
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: Display name
+      description: How the listing is labeled, e.g. "Jane R." (2–40 letters). Leave empty if you choose anonymous.
+  - type: checkboxes
+    id: options
+    attributes:
+      label: Options
+      options:
+        - label: Show my listing as "Anonymous"
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmation
+      options:
+        - label: This is my own Tesla Robotaxi ride referral link, I have no other listing on Robotaxi Codes, and I'll follow Tesla's referral terms and the Robotaxi Codes terms.
+          required: true

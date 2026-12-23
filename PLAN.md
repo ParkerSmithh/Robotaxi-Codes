@@ -5,6 +5,19 @@ links. It is rebuilt from the Cybercab Hunter referral page (source repository
 `ParkerSmithh/CybercabHunter`, commit `bd62156`). It reuses that code and its
 architecture, but none of Cybercab Hunter's infrastructure, credentials or data.
 
+> **Update, December 22, 2026: moved to GitHub Pages.** The owner chose to host the
+> site on GitHub Pages with no accounts. The Cloudflare Worker, D1/KV, Google sign-in,
+> dashboard and admin described below were removed. Commit `51798fc` keeps them if they're
+> ever wanted again. What replaced them:
+>
+> - the listings live in `data/referrals.json`, reviewed by a maintainer;
+> - requests come in through GitHub issue forms (post, change, report);
+> - the build enforces the same link rules (official format only, no Tesla vehicle links,
+>   no duplicates, one listing per contributor);
+> - the fair rotation runs in the browser.
+>
+> The program details, the posting gates and the design are unchanged. See README.md.
+
 ## 1. What was inspected in Cybercab Hunter
 
 | Area | Source location | Decision |

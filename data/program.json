@@ -1,0 +1,19 @@
+{
+  "_comment": "Tesla's Robotaxi referral program as shown on the site. Posting opens only when status is live, submissions_enabled and terms_verified are true, and allowed_link_rules has the official link format. See data/README.md.",
+  "status": "live",
+  "reward_amount": 10,
+  "monthly_limit": 15,
+  "monthly_max": 150,
+  "new_rider_reward": "",
+  "offer_text": "You'll get $10 in ride credits for every friend who takes a ride. Max 15 per month.",
+  "where_to_find": "In the Tesla Robotaxi app",
+  "submissions_enabled": false,
+  "terms_verified": false,
+  "terms_url": "",
+  "sources": [],
+  "allowed_link_rules": [],
+  "blocked_link_rules": ["tesla.com/referral", "tesla.com/*/referral", "ts.la"],
+  "stale_after_days": 60,
+  "announcement": "",
+  "last_verified": "2026-12-22"
+}

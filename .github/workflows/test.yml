@@ -1,9 +1,6 @@
-# Tests only. This workflow never deploys and has no Cloudflare credentials.
-# Deployment is manual (README.md, "Deploying") until the owner approves an automated setup.
+# Checks pull requests (including edits to data/referrals.json) before they're merged.
 name: Test
 on:
-  push:
-    branches: ['**']
   pull_request:
 permissions:
   contents: read

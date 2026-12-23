@@ -1,9 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /api/
-Disallow: /go/
-Disallow: /dashboard
-Disallow: /admin
-Disallow: /signin
-
-Sitemap: https://robotaxicodes.com/sitemap.xml
