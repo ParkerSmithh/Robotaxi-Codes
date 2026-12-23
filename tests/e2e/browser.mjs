@@ -46,6 +46,12 @@ async function shot(page, name, fullPage = true) {
 const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const db = (sql, ...a) => srv.DB.prepare(sql).bind(...a).first();
 const text = (page, sel) => page.locator(sel).innerText();
+// Poll a condition (page or database) instead of sleeping a fixed time; slow CI runners need it.
+async function until(fn, ms = 10000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (await fn()) return true; await new Promise(r => setTimeout(r, 100)); }
+  return false;
+}
 
 const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 390, height: 844 };
@@ -82,7 +88,7 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('#refCards .ref-card').length > 12);
     check('load more: remaining cards appended', await page.locator('#refCards .ref-card').count() === 15);
     await page.locator('[data-sort="newest"]').click();
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() => (document.querySelector('#refCards .ref-card') || {}).innerText?.includes('Maya R.'), null, { timeout: 10000 }).catch(() => {});
     check('sort newest: newest contributor first', (await first.innerText()).includes('Maya R.'));
     await page.locator('#refRandom').click();
     await page.waitForSelector('.ref-card.is-picked');
@@ -206,7 +212,7 @@ try {
     await page.waitForFunction(() => document.querySelector('[data-act="limit"]').getAttribute('aria-checked') === 'false');
     check('monthly limit toggles on and off', true);
     await page.locator('#rewardsPlus').click();
-    await page.waitForTimeout(300);
+    await page.waitForFunction(() => document.querySelector('#rewardsCount').innerText.trim().startsWith('1 /'), null, { timeout: 10000 }).catch(() => {});
     check('self-reported rewards counter', (await text(page, '#rewardsCount')).trim().startsWith('1 /'));
 
     await page.locator('[data-act="edit"]').click();
@@ -237,10 +243,10 @@ try {
     await page.waitForSelector('#confirmDialog[open]');
     check('delete: confirm says it still uses up the month', /counts as this month/i.test(await text(page, '#confirmBody')));
     await page.locator('#confirmGo').click();
-    await page.waitForTimeout(500);
+    await until(async () => !(await db(`SELECT 1 AS x FROM referral_listings WHERE user_id = ? AND status = 'active'`, IDS.owner)));
     check('delete: listing leaves the directory', !(await db(`SELECT 1 AS x FROM referral_listings WHERE user_id = ? AND status = 'active'`, IDS.owner)));
     await page.goto(W + '/submit');
-    await page.waitForTimeout(600);
+    await page.waitForFunction(() => /already posted|one listing a month/i.test(document.querySelector('#submitBody').innerText), null, { timeout: 10000 }).catch(() => {});
     check('one listing per month: posting again is explained, not allowed', /already posted|one listing a month/i.test(await text(page, '#submitBody')), await text(page, '#submitBody'));
 
     await page.goto(W + '/admin');
@@ -322,7 +328,7 @@ try {
     await page.locator('#t-users').click();
     await page.waitForSelector('#usersList [data-a="suspend"]');
     await page.fill('#userSearch', 'fresh@');
-    await page.waitForTimeout(600);
+    await page.waitForFunction(() => { const t = document.querySelector('#usersList').innerText; return t.includes('fresh@example.com') && !t.includes('owner@example.com'); }, null, { timeout: 10000 });
     await page.locator('#usersList [data-a="suspend"]').first().click();
     await page.fill('#reasonInput', 'Testing suspension');
     await page.locator('#reasonGo').click();
@@ -338,7 +344,7 @@ try {
     await page.waitForTimeout(400);
     await shot(page, 'desktop-admin-settings');
     await page.locator('#t-audit').click();
-    await page.waitForTimeout(500);
+    await page.waitForFunction(() => /removed|suspended/i.test(document.querySelector('#auditList').innerText), null, { timeout: 10000 }).catch(() => {});
     check('audit log records the moderation', /removed|suspended/i.test(await text(page, '#auditList')));
     const mob = await newPage(MOBILE, { as: IDS.admin, mobile: true, to: '/admin' });
     await mob.page.waitForSelector('#ovStats *');
@@ -406,7 +412,8 @@ try {
     await page.fill('#submitLink', `https://${TEST_RULE}/TSCHECK${mode}`);
     await page.locator('#submitConfirm').check();
     await page.locator('#submitBtn').click();
-    await page.waitForTimeout(1500);
+    if (mode === 'pass') await until(() => ts.DB.prepare(`SELECT 1 FROM referral_listings WHERE user_id = ?`).bind(IDS.fresh).first());
+    else await page.waitForFunction(() => document.querySelector('#submitError').innerText.trim().length > 0, null, { timeout: 10000 }).catch(() => {});
     const listed = await ts.DB.prepare(`SELECT status FROM referral_listings WHERE user_id = ?`).bind(IDS.fresh).first();
     if (mode === 'pass') check('turnstile pass: the widget renders and the server verifies it', listed && listed.status === 'active');
     else check('turnstile fail: the server refuses the post with a clear message', !listed && /verification|robot|human|again/i.test(await text(page, '#submitError')), await text(page, '#submitError'));
@@ -427,8 +434,7 @@ try {
     check('closed: no launch-pending wording', !/awaiting official launch|coming soon|TBD/i.test(await text(page, 'body')));
     await shot(page, 'desktop-home-empty-closed');
     await page.goto(`${closed.workerOrigin}/__test/login?as=${IDS.fresh}&to=%2Fsubmit`);
-    await settle(page);
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() => /isn't open yet/.test(document.querySelector('#submitBody').innerText), null, { timeout: 10000 }).catch(() => {});
     check('closed: submit page explains posting is not open yet', /isn't open yet/.test(await text(page, '#submitBody')));
     await shot(page, 'desktop-submit-closed');
     const api = await ctx.request.post(`${closed.workerOrigin}/api/me/listing`, { headers: { Origin: closed.workerOrigin, 'Content-Type': 'application/json' }, data: { link: `https://${TEST_RULE}/SNEAKY` } });

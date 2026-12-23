@@ -38,7 +38,14 @@ export function makeCheck() {
   const t = { pass: 0, fail: 0 };
   t.check = (label, ok, extra) => {
     if (ok) { t.pass++; console.log(`  ok - ${label}`); }
-    else { t.fail++; console.log(`  FAIL - ${label}${extra !== undefined ? ' :: ' + JSON.stringify(extra) : ''}`); }
+    else {
+      t.fail++;
+      const line = `${label}${extra !== undefined ? ' :: ' + JSON.stringify(extra) : ''}`;
+      console.log(`  FAIL - ${line}`);
+      // On GitHub Actions, also as an annotation, so failures show on the run's summary page.
+      // Test data is fake; this never prints secrets.
+      if (process.env.GITHUB_ACTIONS) console.log(`::error title=Test failed::${line.slice(0, 900).replace(/%/g, '%25').replace(/\r?\n/g, '%0A')}`);
+    }
   };
   t.finish = () => { console.log(`\n${t.pass} passed, ${t.fail} failed`); if (t.fail) process.exit(1); };
   return t;
