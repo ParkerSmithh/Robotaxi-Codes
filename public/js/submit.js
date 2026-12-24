@@ -95,7 +95,7 @@
       return;
     }
     if (!me.submissions.open) {
-      body.innerHTML = `<p class="ref-muted">Tesla's Robotaxi referral program is live in the app, but posting links here isn't open yet:</p>
+      body.innerHTML = `<p class="ref-muted">Posting links here isn't open yet:</p>
         <ul class="gates">${me.submissions.closed_because.map(g => `<li>${esc(GATES[g] || g)}</li>`).join('')}</ul>
         <p class="ref-panel-foot">Your account is ready. Come back once posting opens, or check the <a href="/faq">FAQ</a>.</p>`;
       return;

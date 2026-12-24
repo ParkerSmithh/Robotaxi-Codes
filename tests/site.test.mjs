@@ -85,7 +85,11 @@ const css = readFileSync(P('css/site.css'), 'utf8');
 check('no Cybercab Hunter references in pages, scripts or styles', !/cybercab\s*hunter|cybercabhunter/i.test(all + pagesJs + css));
 check('no launch-pending wording', !/awaiting official launch|coming soon|\bTBD\b/i.test(all + pagesJs));
 check('program copy uses the in-app text', all.includes('Take a Ride to Share a Ride') && all.includes('for every friend who takes a ride'));
-check('homepage hero description', pagesHtml['index.html'].includes('Find Tesla Robotaxi referral links shared by riders, share your own referral, and earn ride credits through the community.'));
+check('homepage hero description', pagesHtml['index.html'].includes('Find Tesla Robotaxi referral links shared by riders, or share your own. No account needed to browse.'));
+check('homepage defaults to closed community submissions until API confirms otherwise', pagesHtml['index.html'].includes('data-status="closed"') && pagesHtml['index.html'].includes('SUBMISSIONS NOT OPEN YET'));
+check('both directory pages expose a reset label and random action within the directory', ['index.html','referrals.html'].every(f => {
+  const html = pagesHtml[f]; return html.includes('id="refCycle"') && html.indexOf('id="refRandom"') < html.indexOf('id="refMine"');
+}));
 check('homepage headline', /ROBOTAXI[\s\S]{0,80}REFERRALS/.test(pagesHtml['index.html']));
 check('homepage has Browse, Post and How It Works actions', [`href="${PAGES_BASE}/referrals"`, `href="${WORKER}/submit"`, `href="${PAGES_BASE}/how-it-works"`].every(s => pagesHtml['index.html'].includes(s)));
 check('no fake verification badges', !/tesla[- ]verified|verified badge|is-verified|>\s*verified\s*</i.test(all + pagesJs));

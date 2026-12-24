@@ -6,7 +6,7 @@
 (() => {
   'use strict';
   const { $, esc, api, toast, copy, avatarHtml, errorText } = window.RC;
-  const STATUS = { live: 'REFERRAL PROGRAM LIVE', paused: 'REFERRAL PROGRAM PAUSED', ended: 'REFERRAL PROGRAM ENDED' };
+  const STATUS = { live: 'COMMUNITY POSTING OPEN', paused: 'REFERRAL PROGRAM PAUSED', ended: 'REFERRAL PROGRAM ENDED' };
   const state = { sort: 'recommended', seed: Math.floor(Math.random() * 16), cursor: null, loading: false, program: null, reporting: null, ts: null, signedIn: false };
   const listings = new Map();
   const fmtDate = d => { try { return new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch (e) { return d; } };
@@ -50,7 +50,18 @@
     if (!data) return;
     const p = state.program = data.program;
     const status = $('refStatus');
-    if (status) { status.dataset.status = p.status; $('refStatusLabel').textContent = STATUS[p.status] || STATUS.live; }
+    if (status) {
+      const closed = p.status === 'live' && !p.submissions_open;
+      status.dataset.status = closed ? 'closed' : p.status;
+      $('refStatusLabel').textContent = closed ? 'SUBMISSIONS NOT OPEN YET' : STATUS[p.status] || 'CHECKING PROGRAM STATUS';
+    }
+    const random = $('refRandom');
+    if (random) random.disabled = !data.stats || data.stats.active === 0;
+    const cycle = $('refCycle');
+    if (cycle && data.cycle && data.cycle.resets_at) {
+      cycle.textContent = 'Directory resets ' + RC.resetText(data.cycle);
+      cycle.classList.remove('hidden');
+    }
     const ann = $('refAnnouncement');
     if (ann) { ann.textContent = p.announcement || ''; ann.classList.toggle('hidden', !p.announcement); }
   }
@@ -63,9 +74,9 @@
     state.signedIn = !!s.signed_in;
     const p = state.program || {};
     const rules = `<ul class="ref-list"><li>One listing per account each month; edit, pause, replace or remove it anytime.</li><li>Post under your name or anonymously.</li><li>Only official Robotaxi ride referral links, not vehicle referrals.</li></ul>`;
-    const closedNote = '<p class="ref-panel-foot">Posting opens once Tesla\'s official Robotaxi referral link format and terms are confirmed. Tesla\'s referral program itself is live in the Robotaxi app.</p>';
+    const closedNote = '<p class="ref-panel-foot">Posting opens once Tesla\'s official Robotaxi referral link format and terms are confirmed.</p>';
     if (!s.signed_in) {
-      body.innerHTML = `<p class="ref-muted">Share your Tesla Robotaxi referral link with riders looking for one. Sign in with Google to post.</p>${rules}
+      body.innerHTML = `<p class="ref-muted">Share your link with riders looking for a referral.</p>${rules}
         <div class="ref-actions"><a class="ref-btn ref-btn-gold" href="${esc(RC.signInHref('/submit'))}">Sign in to post</a></div>${p.submissions_open === false ? closedNote : ''}`;
       return;
     }
@@ -93,7 +104,7 @@
     const p = state.program || {};
     const e = $('refEmpty');
     if (p.status === 'ended') e.innerHTML = EMPTY_ART + '<h3>Tesla\'s Robotaxi referral program has ended</h3><p>Referral listings are closed.</p>';
-    else if (!p.submissions_open) e.innerHTML = EMPTY_ART + '<h3>COMMUNITY LISTINGS OPEN SOON</h3><p>Tesla\'s Robotaxi referral program is live in the Robotaxi app. Riders can post their links here as soon as Tesla\'s official referral link format is confirmed.</p>';
+    else if (!p.submissions_open) e.innerHTML = EMPTY_ART + '<h3>NO REFERRAL LINKS AVAILABLE</h3><p>There are no available links yet. Posting will open once the official referral link format and terms are confirmed.</p>';
     else e.innerHTML = EMPTY_ART + '<h3>No referrals listed yet</h3><p>Be the first to share your Robotaxi referral link.</p><div class="ref-actions" style="justify-content:center"><a class="ref-btn ref-btn-gold" href="/submit">Post your referral</a></div>';
     e.classList.remove('hidden');
   }

@@ -22,7 +22,9 @@ const { check } = t;
 const srv = await startServer({ port: 8790 });
 const P = srv.origin;          // public Pages copy: http://localhost:8790/RobotaxiCodes
 const W = srv.workerOrigin;    // Worker copy:       http://localhost:8791
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'msedge' });
+const browser = await chromium.launch(process.env.BROWSER_EXECUTABLE
+  ? { executablePath: process.env.BROWSER_EXECUTABLE }
+  : { channel: process.env.BROWSER_CHANNEL || 'msedge' });
 const extra = [];              // other servers to close
 
 const problems = [];
@@ -134,6 +136,32 @@ try {
       check('mobile: bottom tab bar visible', await page.locator('#mobileBottomNav').isVisible());
       const menuBtn = page.locator('#siteMenuButton');
       if (await menuBtn.isVisible()) { await menuBtn.click(); await page.waitForTimeout(300); check('mobile: menu opens', await page.locator('#siteMenu.is-open').count() === 1); await shot(page, 'mobile-menu-open', false); await page.keyboard.press('Escape'); }
+    }
+    await ctx.close();
+  }
+
+  console.log('\n# Responsive directory controls and mobile reachability');
+  for (const width of [320, 375, 390, 430, 639, 768, 1024, 1440]) {
+    const { ctx, page } = await newPage({ width, height: 844 }, { mobile: width < 640 });
+    await page.goto(P + '/');
+    await page.waitForSelector('#refCards .ref-card');
+    check(`responsive ${width}px: no overflow`, await noOverflow(page));
+    const layout = await page.evaluate(() => {
+      const box = sel => document.querySelector(sel).getBoundingClientRect();
+      const card = box('#refCards .ref-card');
+      const controls = box('.ref-controls');
+      const heading = box('#refDirectory');
+      const rows = [...document.querySelectorAll('.ref-seg button, #refRandom')].map(e => e.getBoundingClientRect());
+      return {
+        fits: card.left >= 0 && card.right <= innerWidth + 1 && controls.right <= innerWidth + 1,
+        touchTargets: rows.every(b => b.height >= 44),
+        directoryTop: heading.top,
+        mobileNav: getComputedStyle(document.querySelector('#mobileBottomNav')).display !== 'none'
+      };
+    });
+    check(`responsive ${width}px: directory fits viewport and controls are at least 44px tall`, layout.fits && layout.touchTargets, layout);
+    if (width < 640) {
+      check(`responsive ${width}px: mobile navigation and directory reachable near first viewport`, layout.mobileNav && layout.directoryTop < 950, layout);
     }
     await ctx.close();
   }
@@ -432,6 +460,8 @@ try {
     await page.goto(closed.origin + '/');
     await settle(page);
     check('closed: empty directory message, no fake listings', !(await page.locator('#refEmpty').isHidden()));
+    check('closed: homepage accurately labels community posting status', (await text(page, '#refStatusLabel')) === 'SUBMISSIONS NOT OPEN YET');
+    check('closed: directory shows a server-provided reset date', /Directory resets .+12:00 AM CT/.test(await text(page, '#refCycle')));
     check('closed: no launch-pending wording', !/awaiting official launch|coming soon|TBD/i.test(await text(page, 'body')));
     await shot(page, 'desktop-home-empty-closed');
     await page.goto(`${closed.workerOrigin}/__test/login?as=${IDS.fresh}&to=%2Fsubmit`);

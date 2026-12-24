@@ -64,8 +64,8 @@ Inter variable (self-hosted `fonts/inter-latin-wght.woff2`), one family througho
   `-sm` and `-lg` set the sizes.
 - `.ref-seg`: the segmented control (Recommended, Newest, Random). The active segment is
   filled gold.
-- `.ref-status`: a pill with a dot. "Referral Program Live" uses the green dot. Paused is
-  amber. Ended is red.
+- `.ref-status`: a pill with a dot. "Community Posting Open" uses the green dot. Closed and
+  paused use amber; ended is red.
 - `.ref-chip`: a small uppercase status chip (Available, Paused, Limit reached, Removed).
 - Toasts: bottom right, glass, with a gold border on success.
 - Dialogs: native `<dialog>` with a surface background, a gold/.25 edge and a blurred
@@ -96,3 +96,20 @@ respects `prefers-reduced-motion`.
 There is a skip link and a visible gold focus ring. Targets are at least 40 to 44px.
 Every dialog is labelled. Gold is never used for body text on light surfaces (no light
 theme exists). Copy buttons announce through `aria-live` toasts.
+
+## Responsive design refresh (December 2026)
+
+The current revision keeps the Cybercab photo, Inter and the yellow accent.
+The homepage hero is shorter and uses a 2.4:1 photo on small phones, with
+the heading, description and two main actions close to the image. The 2×2
+reward and listing statistics remain readable on narrow screens. The directory
+uses a more compact header, the current reset date from the server, a full-width
+sort control and an adjacent random referral action (disabled when empty).
+The directory's status describes **community submissions**, not an unconfirmed
+Tesla launch. The link disclaimer stays visible below the results.
+
+Mobile navigation is consistent on viewports below 640px, independent of pointer
+type. Touch targets are at least 44px for directory actions, and form fields use
+16px text on phones to avoid iOS focus zoom. Dashboard/admin panels, tables,
+sign-in, FAQ steps and footers have responsive spacing. Reduced-motion support,
+semantic labels, and the same existing security and account routes are preserved.
